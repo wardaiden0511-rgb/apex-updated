@@ -5,6 +5,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.EntityHitResult;
@@ -17,8 +18,9 @@ public class AutoLungeModule extends Module {
      */
     private enum State {
         IDLE,
-        WAITING_FOR_DELAY,
-        ATTACKING,
+        SWAPPED_TO_SPEAR,
+        ATTACKED,
+        WAITING_TO_RESTORE,
         RESTORING
     }
 
@@ -28,7 +30,7 @@ public class AutoLungeModule extends Module {
     // Saved state for the lunge sequence
     private int previousSlot = -1;
     private int spearSlot = -1;
-    private long swapAtTimeMs = 0;
+    private long actionTimeMs = 0;
 
     public AutoLungeModule() {
         super("Auto Lunge", "Combat");
@@ -56,7 +58,7 @@ public class AutoLungeModule extends Module {
         wasAttackPressed = false;
         previousSlot = -1;
         spearSlot = -1;
-        swapAtTimeMs = 0;
+        actionTimeMs = 0;
     }
 
     @Override
@@ -74,17 +76,20 @@ public class AutoLungeModule extends Module {
 
         // Only detect new attack clicks when idle (rising edge detection)
         if (state == State.IDLE && attackPressed && !wasAttackPressed) {
-            tryStartLunge(client, player);
+            tryStartLunge(player);
         }
         wasAttackPressed = attackPressed;
 
         // Process the lunge state machine
         switch (state) {
-            case WAITING_FOR_DELAY:
-                tickWaitingForDelay(player);
+            case SWAPPED_TO_SPEAR:
+                tickSwappedToSpear(player);
                 break;
-            case ATTACKING:
-                tickAttacking(client, player);
+            case ATTACKED:
+                tickAttacked(player);
+                break;
+            case WAITING_TO_RESTORE:
+                tickWaitingToRestore(player);
                 break;
             case RESTORING:
                 tickRestoring(player);
@@ -97,9 +102,9 @@ public class AutoLungeModule extends Module {
 
     /**
      * Called when the user left-clicks with a valid trigger item.
-     * Saves state and starts the delay timer.
+     * INSTANTLY swaps to spear (no delay - happens on the same tick as the click).
      */
-    private void tryStartLunge(MinecraftClient client, ClientPlayerEntity player) {
+    private void tryStartLunge(ClientPlayerEntity player) {
         ItemStack heldItem = player.getMainHandStack();
 
         // Check if holding a valid lunge trigger item
@@ -117,44 +122,62 @@ public class AutoLungeModule extends Module {
         previousSlot = player.getInventory().getSelectedSlot();
         spearSlot = foundSpearSlot;
 
-        // Calculate when to execute the swap (current time + configurable delay)
-        long delayMs = (long) ApexConfig.autoLungeDelayMs;
-        swapAtTimeMs = System.currentTimeMillis() + delayMs;
+        // INSTANTLY swap to spear (same tick as left-click)
+        player.getInventory().setSelectedSlot(spearSlot);
+        if (player.networkHandler != null) {
+            player.networkHandler.sendPacket(new UpdateSelectedSlotC2SPacket(spearSlot));
+        }
 
-        state = State.WAITING_FOR_DELAY;
+        // Move to next state - attack on next tick (gives server 1 tick to process swap)
+        state = State.SWAPPED_TO_SPEAR;
     }
 
     /**
-     * WAITING_FOR_DELAY: Check if the delay has elapsed, then swap to spear.
+     * SWAPPED_TO_SPEAR: Perform the attack now that spear is equipped.
      */
-    private void tickWaitingForDelay(ClientPlayerEntity player) {
-        if (System.currentTimeMillis() >= swapAtTimeMs) {
-            // Swap to spear
-            player.getInventory().setSelectedSlot(spearSlot);
-            if (player.networkHandler != null) {
-                player.networkHandler.sendPacket(new UpdateSelectedSlotC2SPacket(spearSlot));
-            }
-            // Move to attacking state on next tick (gives server 1 tick to process swap)
-            state = State.ATTACKING;
+    private void tickSwappedToSpear(ClientPlayerEntity player) {
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        // Perform the attack using the now-equipped spear
+        performAttack(client, player);
+
+        // Move to attacked state
+        state = State.ATTACKED;
+    }
+
+    /**
+     * ATTACKED: Wait for the swap-back delay before restoring original slot.
+     */
+    private void tickAttacked(ClientPlayerEntity player) {
+        long swapBackDelayMs = (long) ApexConfig.autoLungeSwapBackDelayMs;
+
+        if (swapBackDelayMs <= 1) {
+            // If delay is basically 0, restore immediately
+            restoreSlot(player);
+            state = State.IDLE;
+            previousSlot = -1;
+            spearSlot = -1;
+        } else {
+            // Schedule the restore
+            actionTimeMs = System.currentTimeMillis() + swapBackDelayMs;
+            state = State.WAITING_TO_RESTORE;
         }
     }
 
     /**
-     * ATTACKING: Perform the left-click attack with the spear, then schedule restore.
+     * WAITING_TO_RESTORE: Wait for the configured delay, then restore slot.
      */
-    private void tickAttacking(MinecraftClient client, ClientPlayerEntity player) {
-        // Perform the attack using the now-equipped spear
-        performAttack(client, player);
-
-        // Move to restoring state on next tick
-        state = State.RESTORING;
+    private void tickWaitingToRestore(ClientPlayerEntity player) {
+        if (System.currentTimeMillis() >= actionTimeMs) {
+            restoreSlot(player);
+            state = State.RESTORING;
+        }
     }
 
     /**
-     * RESTORING: Restore the original slot and return to idle.
+     * RESTORING: One tick to ensure restore packet is sent, then go idle.
      */
     private void tickRestoring(ClientPlayerEntity player) {
-        restoreSlot(player);
         state = State.IDLE;
         previousSlot = -1;
         spearSlot = -1;
@@ -163,6 +186,7 @@ public class AutoLungeModule extends Module {
     /**
      * Performs the actual attack using Minecraft's interaction manager.
      * Attacks whatever the player is looking at (entity or block).
+     * Uses packets for server compatibility.
      */
     private void performAttack(MinecraftClient client, ClientPlayerEntity player) {
         if (client.interactionManager == null || client.crosshairTarget == null) {
@@ -174,7 +198,11 @@ public class AutoLungeModule extends Module {
         // Attack entity if looking at one
         if (target.getType() == HitResult.Type.ENTITY) {
             EntityHitResult entityHit = (EntityHitResult) target;
-            client.interactionManager.attackEntity(player, entityHit.getEntity());
+            // Use packet for server compatibility
+            if (player.networkHandler != null) {
+                player.networkHandler.sendPacket(
+                    PlayerInteractEntityC2SPacket.attack(entityHit.getEntity(), player.isSneaking()));
+            }
             player.swingHand(Hand.MAIN_HAND);
         }
     }
