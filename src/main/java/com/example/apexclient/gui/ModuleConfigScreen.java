@@ -45,6 +45,7 @@ public class ModuleConfigScreen extends Screen {
     private static final int SLIDER_PRESSURE_WEB_SWAP_SPEED = 7;
     private static final int SLIDER_STUN_SLAM_SWAP_DELAY = 8;
     private static final int SLIDER_AUTO_JUMP_RESET_MISS_CHANCE = 9;
+    private static final int SLIDER_AUTO_LUNGE_DELAY = 10;
 
     private final Module module;
 
@@ -115,6 +116,10 @@ public class ModuleConfigScreen extends Screen {
             drawSlider(context, mouseX, mouseY, 0, "Miss Chance", ApexConfig.autoJumpResetMissChance,
                     0.0, 100.0);
             drawBindRow(context, mouseX, mouseY, 1);
+        } else if (isAutoLunge()) {
+            drawSlider(context, mouseX, mouseY, 0, "Swap Delay (ms)", ApexConfig.autoLungeDelayMs,
+                    ApexConfig.AUTO_LUNGE_MIN_DELAY_MS, ApexConfig.AUTO_LUNGE_MAX_DELAY_MS);
+            drawBindRow(context, mouseX, mouseY, 1);
         } else {
             drawInfoRow(context, mouseX, mouseY, 0, "No settings");
         }
@@ -151,7 +156,7 @@ public class ModuleConfigScreen extends Screen {
 
         int backBg = backHover ? COLOR_GLASS_HOVER : COLOR_GLASS_DARK;
         drawRoundedRect(context, backX, backY, 32, 20, 10, backBg);
-        context.drawText(this.textRenderer, "✕", backX + 12, backY + 5, COLOR_TEXT, false);
+        context.drawText(this.textRenderer, "\u2715", backX + 12, backY + 5, COLOR_TEXT, false);
     }
 
     // ===== SLIDER =====
@@ -347,6 +352,9 @@ public class ModuleConfigScreen extends Screen {
         } else if (isAutoJumpReset()) {
             if (startSliderDrag(mouseX, mouseY, 0, SLIDER_AUTO_JUMP_RESET_MISS_CHANCE)) return true;
             if (handleBindRowClick(mouseX, mouseY, 1)) return true;
+        } else if (isAutoLunge()) {
+            if (startSliderDrag(mouseX, mouseY, 0, SLIDER_AUTO_LUNGE_DELAY)) return true;
+            if (handleBindRowClick(mouseX, mouseY, 1)) return true;
         }
 
         return super.mouseClicked(click, doubled);
@@ -360,10 +368,6 @@ public class ModuleConfigScreen extends Screen {
         }
         if (draggingSlider == SLIDER_AIM_RANGE) {
             updateSliderFromMouse(click.x(), ApexConfig.AIM_ASSIST_MIN_RANGE, ApexConfig.AIM_ASSIST_MAX_RANGE, SLIDER_AIM_RANGE);
-            return true;
-        }
-        if (draggingSlider == SLIDER_AIM_SMOOTHING) {
-            updateSliderFromMouse(click.x(), ApexConfig.AIM_ASSIST_MIN_SMOOTHING, ApexConfig.AIM_ASSIST_MAX_SMOOTHING, SLIDER_AIM_SMOOTHING);
             return true;
         }
         if (draggingSlider == SLIDER_SHIELD_DOUBLE_CLICK_DELAY) {
@@ -396,6 +400,10 @@ public class ModuleConfigScreen extends Screen {
         }
         if (draggingSlider == SLIDER_AUTO_JUMP_RESET_MISS_CHANCE) {
             updateSliderFromMouse(click.x(), 0.0, 100.0, SLIDER_AUTO_JUMP_RESET_MISS_CHANCE);
+            return true;
+        }
+        if (draggingSlider == SLIDER_AUTO_LUNGE_DELAY) {
+            updateSliderFromMouse(click.x(), ApexConfig.AUTO_LUNGE_MIN_DELAY_MS, ApexConfig.AUTO_LUNGE_MAX_DELAY_MS, SLIDER_AUTO_LUNGE_DELAY);
             return true;
         }
         return super.mouseDragged(click, offsetX, offsetY);
@@ -447,8 +455,6 @@ public class ModuleConfigScreen extends Screen {
             updateSliderFromMouse(mouseX, ApexConfig.AIM_ASSIST_MIN_SPEED, ApexConfig.AIM_ASSIST_MAX_SPEED, sliderType);
         } else if (sliderType == SLIDER_AIM_RANGE) {
             updateSliderFromMouse(mouseX, ApexConfig.AIM_ASSIST_MIN_RANGE, ApexConfig.AIM_ASSIST_MAX_RANGE, sliderType);
-        } else if (sliderType == SLIDER_AIM_SMOOTHING) {
-            updateSliderFromMouse(mouseX, ApexConfig.AIM_ASSIST_MIN_SMOOTHING, ApexConfig.AIM_ASSIST_MAX_SMOOTHING, sliderType);
         } else if (sliderType == SLIDER_SHIELD_DOUBLE_CLICK_DELAY) {
             updateSliderFromMouse(mouseX, 10.0, 100.0, sliderType);
         } else if (sliderType == SLIDER_AUTO_DRAIN_RANGE) {
@@ -465,6 +471,8 @@ public class ModuleConfigScreen extends Screen {
             updateSliderFromMouse(mouseX, ApexConfig.STUN_SLAM_MIN_SWAP_DELAY_MS, ApexConfig.STUN_SLAM_MAX_SWAP_DELAY_MS, sliderType);
         } else if (sliderType == SLIDER_AUTO_JUMP_RESET_MISS_CHANCE) {
             updateSliderFromMouse(mouseX, 0.0, 100.0, sliderType);
+        } else if (sliderType == SLIDER_AUTO_LUNGE_DELAY) {
+            updateSliderFromMouse(mouseX, ApexConfig.AUTO_LUNGE_MIN_DELAY_MS, ApexConfig.AUTO_LUNGE_MAX_DELAY_MS, sliderType);
         }
 
         return true;
@@ -489,8 +497,6 @@ public class ModuleConfigScreen extends Screen {
             ApexConfig.aimAssistSpeed = ApexConfig.clampAimAssistSpeed(newValue);
         } else if (sliderType == SLIDER_AIM_RANGE) {
             ApexConfig.aimAssistRange = ApexConfig.clampAimAssistRange(newValue);
-        } else if (sliderType == SLIDER_AIM_SMOOTHING) {
-            ApexConfig.aimAssistSmoothing = ApexConfig.clampAimAssistSmoothing(newValue);
         } else if (sliderType == SLIDER_SHIELD_DOUBLE_CLICK_DELAY) {
             ApexConfig.shieldStunDoubleClickDelayMs = Math.max(10.0, Math.min(100.0, newValue));
         } else if (sliderType == SLIDER_AUTO_DRAIN_RANGE) {
@@ -507,6 +513,8 @@ public class ModuleConfigScreen extends Screen {
             ApexConfig.stunSlamSwapDelayMs = ApexConfig.clampStunSlamSwapDelayMs(newValue);
         } else if (sliderType == SLIDER_AUTO_JUMP_RESET_MISS_CHANCE) {
             ApexConfig.autoJumpResetMissChance = Math.max(0.0, Math.min(100.0, newValue));
+        } else if (sliderType == SLIDER_AUTO_LUNGE_DELAY) {
+            ApexConfig.autoLungeDelayMs = ApexConfig.clampAutoLungeDelayMs(newValue);
         }
 
         ConfigManager.save();
@@ -598,6 +606,10 @@ public class ModuleConfigScreen extends Screen {
 
     private boolean isAutoJumpReset() {
         return module != null && module.getName().equalsIgnoreCase("Auto Jump Reset");
+    }
+
+    private boolean isAutoLunge() {
+        return module != null && module.getName().equalsIgnoreCase("Auto Lunge");
     }
 
     @Override
