@@ -8,6 +8,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.AxeItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.EntityHitResult;
@@ -15,9 +16,9 @@ import net.minecraft.util.hit.HitResult;
 
 public class StunSlamModule extends Module {
     private PlayerEntity queuedTarget = null;
-    private long queuedAttackTimeMs = 0L;
+    private long queuedActionTimeMs = 0L;
     private boolean wasAttackPressed = false;
-    private int attackCount = 0;
+    private int step = 0;
     private int previousSlot = -1;
 
     public StunSlamModule() {
@@ -26,19 +27,26 @@ public class StunSlamModule extends Module {
 
     @Override
     protected void onEnable() {
-        queuedTarget = null;
-        queuedAttackTimeMs = 0L;
-        wasAttackPressed = false;
-        attackCount = 0;
-        previousSlot = -1;
+        resetState();
     }
 
     @Override
     protected void onDisable() {
+        // If disabled mid-combo, try to restore slot immediately
+        if (previousSlot >= 0 && previousSlot <= 8) {
+            ClientPlayerEntity player = MinecraftClient.getInstance().player;
+            if (player != null) {
+                restoreSlot(player);
+            }
+        }
+        resetState();
+    }
+
+    private void resetState() {
         queuedTarget = null;
-        queuedAttackTimeMs = 0L;
+        queuedActionTimeMs = 0L;
         wasAttackPressed = false;
-        attackCount = 0;
+        step = 0;
         previousSlot = -1;
     }
 
@@ -57,15 +65,14 @@ public class StunSlamModule extends Module {
 
         // Detect the first frame of the attack click.
         if (attackPressed && !wasAttackPressed) {
-            tryQueueStunSlam(client, player);
+            tryStartCombo(client, player);
         }
-
         wasAttackPressed = attackPressed;
 
-        runQueuedAttack(client, player);
+        processCombo(client, player);
     }
 
-    private void tryQueueStunSlam(MinecraftClient client, ClientPlayerEntity player) {
+    private void tryStartCombo(MinecraftClient client, ClientPlayerEntity player) {
         if (!isHoldingAxe(player)) {
             return;
         }
@@ -75,29 +82,48 @@ public class StunSlamModule extends Module {
             return;
         }
 
-        // Queue the double-click combo: axe hit -> swap to mace -> mace hit
-        double delayMs = Math.max(10.0, Math.min(200.0, ApexConfig.stunSlamSwapDelayMs));
-        queuedTarget = target;
-        queuedAttackTimeMs = System.currentTimeMillis() + Math.round(delayMs);
-        attackCount = 0;
+        // Step 0: Perform the axe hit immediately (shield break)
+        // Use packet for server compatibility
+        sendAttackPacket(player, target);
+        player.swingHand(Hand.MAIN_HAND);
+
+        // Save state and schedule mace swap
         previousSlot = player.getInventory().getSelectedSlot();
+        queuedTarget = target;
+        step = 1;
+
+        // Schedule when to swap to mace
+        double delayMs = Math.max(1.0, Math.min(200.0, ApexConfig.stunSlamSwapDelayMs));
+        queuedActionTimeMs = System.currentTimeMillis() + Math.round(delayMs);
     }
 
-    private void runQueuedAttack(MinecraftClient client, ClientPlayerEntity player) {
-        if (queuedTarget == null) {
+    private void processCombo(MinecraftClient client, ClientPlayerEntity player) {
+        if (queuedTarget == null || step == 0) {
             return;
         }
 
-        if (System.currentTimeMillis() < queuedAttackTimeMs) {
+        if (System.currentTimeMillis() < queuedActionTimeMs) {
             return;
         }
 
         PlayerEntity target = queuedTarget;
-        attackCount++;
 
-        // First attack: still holding axe (shield break)
-        if (attackCount == 1) {
-            // Swap to mace for the second hit
+        // Validate target still valid
+        if (!target.isAlive() || target.isSpectator()) {
+            restoreSlot(player);
+            resetState();
+            return;
+        }
+
+        // Safety distance check (6 blocks = 36 squared)
+        if (player.squaredDistanceTo(target) > 36.0) {
+            restoreSlot(player);
+            resetState();
+            return;
+        }
+
+        if (step == 1) {
+            // Step 1: Swap to mace
             int maceSlot = findMaceSlot(player);
             if (maceSlot != -1) {
                 player.getInventory().setSelectedSlot(maceSlot);
@@ -105,46 +131,44 @@ public class StunSlamModule extends Module {
                     player.networkHandler.sendPacket(new UpdateSelectedSlotC2SPacket(maceSlot));
                 }
             }
-            // Schedule the second attack
-            double delayMs = Math.max(10.0, Math.min(200.0, ApexConfig.stunSlamSwapDelayMs));
-            queuedAttackTimeMs = System.currentTimeMillis() + Math.round(delayMs);
+
+            // Schedule the mace attack for next tick (gives server time to register swap)
+            step = 2;
+            queuedActionTimeMs = System.currentTimeMillis() + 25; // ~1.5 ticks for server to process
             return;
         }
 
-        // Second attack: now holding mace (the slam)
-        if (attackCount >= 2) {
-            if (!target.isAlive() || target.isSpectator()) {
-                resetCombo();
-                return;
-            }
-
-            // Safety distance check
-            if (player.squaredDistanceTo(target) > 36.0) {
-                resetCombo();
-                return;
-            }
-
-            client.interactionManager.attackEntity(player, target);
+        if (step == 2) {
+            // Step 2: Perform the mace slam attack via packet (server-safe)
+            sendAttackPacket(player, target);
             player.swingHand(Hand.MAIN_HAND);
 
-            // Restore previous slot
-            if (previousSlot >= 0 && previousSlot <= 8) {
-                player.getInventory().setSelectedSlot(previousSlot);
-                if (player.networkHandler != null) {
-                    player.networkHandler.sendPacket(new UpdateSelectedSlotC2SPacket(previousSlot));
-                }
-            }
-
-            resetCombo();
+            // Step 3: Schedule slot restore
+            step = 3;
+            queuedActionTimeMs = System.currentTimeMillis() + 25;
             return;
+        }
+
+        if (step == 3) {
+            // Step 3: Restore previous slot
+            restoreSlot(player);
+            resetState();
         }
     }
 
-    private void resetCombo() {
-        queuedTarget = null;
-        queuedAttackTimeMs = 0L;
-        attackCount = 0;
-        previousSlot = -1;
+    private void restoreSlot(ClientPlayerEntity player) {
+        if (previousSlot >= 0 && previousSlot <= 8) {
+            player.getInventory().setSelectedSlot(previousSlot);
+            if (player.networkHandler != null) {
+                player.networkHandler.sendPacket(new UpdateSelectedSlotC2SPacket(previousSlot));
+            }
+        }
+    }
+
+    private void sendAttackPacket(ClientPlayerEntity player, PlayerEntity target) {
+        if (player.networkHandler == null) return;
+        player.networkHandler.sendPacket(
+            PlayerInteractEntityC2SPacket.attack(target, player.isSneaking()));
     }
 
     private boolean isHoldingAxe(ClientPlayerEntity player) {
