@@ -8,6 +8,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.AxeItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -71,12 +72,15 @@ public class ShieldStunModule extends Module {
             return;
         }
 
-        // Queue the double-click attack regardless of shield status
-        // This ensures it works even if shield breaks on first hit
-        double delayMs = Math.max(10.0, Math.min(100.0, ApexConfig.shieldStunDoubleClickDelayMs));
+        // Perform the first axe hit immediately (shield break)
+        sendAttackPacket(player, target);
+        player.swingHand(Hand.MAIN_HAND);
+
+        // Queue the follow-up attack
+        double delayMs = Math.max(5.0, Math.min(200.0, ApexConfig.shieldStunDoubleClickDelayMs));
         queuedTarget = target;
         queuedAttackTimeMs = System.currentTimeMillis() + Math.round(delayMs);
-        attackCount = 0;
+        attackCount = 1;
     }
 
     private void runQueuedAttack(MinecraftClient client, ClientPlayerEntity player) {
@@ -89,41 +93,40 @@ public class ShieldStunModule extends Module {
         }
 
         PlayerEntity target = queuedTarget;
-        attackCount++;
-
-        // Only do the second attack (double-click)
-        if (attackCount >= 2) {
-            queuedTarget = null;
-            queuedAttackTimeMs = 0L;
-            attackCount = 0;
-            return;
-        }
-
-        // Schedule the next attack
-        double delayMs = Math.max(10.0, Math.min(100.0, ApexConfig.shieldStunDoubleClickDelayMs));
-        queuedAttackTimeMs = System.currentTimeMillis() + Math.round(delayMs);
 
         if (!target.isAlive() || target.isSpectator()) {
-            queuedTarget = null;
-            attackCount = 0;
+            resetQueue();
             return;
         }
 
         // Safety distance check. 36.0 = 6 blocks squared.
         if (player.squaredDistanceTo(target) > 36.0) {
-            queuedTarget = null;
-            attackCount = 0;
+            resetQueue();
             return;
         }
 
         if (!isHoldingAxe(player)) {
-            queuedTarget = null;
-            attackCount = 0;
+            resetQueue();
             return;
         }
 
-        client.interactionManager.attackEntity(player, target);
+        // Perform the follow-up attack via packet (server-safe)
+        sendAttackPacket(player, target);
         player.swingHand(Hand.MAIN_HAND);
+
+        resetQueue();
+    }
+
+    private void resetQueue() {
+        queuedTarget = null;
+        queuedAttackTimeMs = 0L;
+        attackCount = 0;
+    }
+
+    private void sendAttackPacket(ClientPlayerEntity player, PlayerEntity target) {
+        if (player.networkHandler == null) return;
+        player.networkHandler.sendPacket(
+            PlayerInteractEntityC2SPacket.attack(target, player.isSneaking()));
     }
 
     private boolean isHoldingAxe(ClientPlayerEntity player) {
