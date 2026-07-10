@@ -15,189 +15,252 @@ import net.minecraft.util.hit.HitResult;
 import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket;
 
 public class TriggerBotModule extends Module {
-    /**
-     * Hard max reach for Triggerbot.
-     * It will not attack targets farther than this.
-     */
-    private static final double MAX_REACH = 2.8;
+
+    private static final double MAX_REACH    = 3.0;
     private static final double MAX_REACH_SQ = MAX_REACH * MAX_REACH;
 
-    /**
-     * 1.0F means fully cooled down.
-     * This makes sword/axe timing follow Minecraft's real item cooldown.
-     */
-    private static final float ATTACK_COOLDOWN_THRESHOLD = 1.0F;
+    // Attack-type priority scores (higher = better)
+    private static final double SCORE_CRIT        = 1000.0;
+    private static final double SCORE_SPRINT_HIT  = 500.0;
+    private static final double SCORE_NORMAL_HIT  = 0.0;
 
-    private LivingEntity lastDetectedTarget = null;
+    private LivingEntity currentTarget       = null;
+    private long         nextAttackTimeMs    = 0;
+    private boolean      wasCooledDownLastTick = false;
+    private int          lastHeldItemHash    = -1;
 
     public TriggerBotModule() {
-        super("Triggerbot");
+        super("Triggerbot", "Combat");
     }
 
     @Override
     protected void onEnable() {
-        lastDetectedTarget = null;
+        resetState();
     }
 
     @Override
     protected void onDisable() {
-        lastDetectedTarget = null;
+        resetState();
+    }
+
+    private void resetState() {
+        currentTarget         = null;
+        nextAttackTimeMs      = 0;
+        wasCooledDownLastTick = false;
+        lastHeldItemHash      = -1;
     }
 
     @Override
     public void tick(MinecraftClient client) {
-        if (!isEnabled()) {
-            return;
-        }
-
-        if (client == null || client.player == null || client.world == null || client.interactionManager == null) {
-            lastDetectedTarget = null;
+        if (!isEnabled()) return;
+        if (client == null || client.player == null || client.world == null
+                || client.interactionManager == null) {
+            currentTarget = null;
             return;
         }
 
         ClientPlayerEntity player = client.player;
 
+        // ── Weapon-swap detection ──────────────────────────────────────
+        int currentItemHash = getHeldItemHash(player);
+        if (currentItemHash != lastHeldItemHash) {
+            lastHeldItemHash      = currentItemHash;
+            wasCooledDownLastTick = false;
+            nextAttackTimeMs      = 0;
+        }
+
+        // ── Weapon filter ──────────────────────────────────────────────
         if (ApexConfig.triggerBotWeaponOnly && !isHoldingWeapon(player)) {
-            lastDetectedTarget = null;
+            currentTarget = null;
             return;
         }
 
-        // Respect vanilla cooldown first.
-        // Sword/axe cooldown differences are handled by Minecraft here.
-        if (!isAttackCooledDown(player)) {
+        // ── Cooldown gate: must be FULLY recharged (1.0) ──────────────
+        float cooldown  = player.getAttackCooldownProgress(0.0F);
+        boolean cooledDown = cooldown >= 1.0F;
+
+        if (!cooledDown) {
+            wasCooledDownLastTick = false;
             return;
         }
 
+        // ── Rising edge: schedule the random delay once per recharge ──
+        if (!wasCooledDownLastTick) {
+            wasCooledDownLastTick = true;
+            long delay = (long) getRandomDelayMs();
+            nextAttackTimeMs = System.currentTimeMillis() + delay;
+            return;
+        }
+
+        // ── Wait out the random delay ──────────────────────────────────
+        if (System.currentTimeMillis() < nextAttackTimeMs) {
+            return;
+        }
+
+        // ── Re-check cooldown (paranoid: could have attacked in between)
+        if (player.getAttackCooldownProgress(0.0F) < 1.0F) {
+            wasCooledDownLastTick = false;
+            return;
+        }
+
+        // ── Find target, preferring crits > sprint hits > normal ───────
         LivingEntity target = getTarget(client, player);
-        if (target == null || !isValidTarget(player, target)) {
-            lastDetectedTarget = null;
+        if (target == null) {
+            currentTarget = null;
             return;
         }
 
-        // Only attack if target changed (prevents spamming same target)
-        if (lastDetectedTarget == target) {
-            return;
-        }
-
-        lastDetectedTarget = target;
-
-        // Send attack packet directly instead of using interactionManager
+        // ── Attack ─────────────────────────────────────────────────────
         sendAttackPacket(player, target);
         player.swingHand(Hand.MAIN_HAND);
+        currentTarget = target;
+
+        // Reset so we wait for the next full recharge before attacking again
+        wasCooledDownLastTick = false;
+        nextAttackTimeMs      = 0;
     }
 
-    private boolean isAttackCooledDown(ClientPlayerEntity player) {
-        return player.getAttackCooldownProgress(0.0F) >= ATTACK_COOLDOWN_THRESHOLD;
-    }
+    // ─────────────────────────────────────────────────────────────────
+    // Target selection
+    // ─────────────────────────────────────────────────────────────────
 
     private LivingEntity getTarget(MinecraftClient client, ClientPlayerEntity player) {
-        LivingEntity target = getCrosshairTarget(client);
+        // Crosshair target takes priority when crosshair mode is on
+        LivingEntity crosshair = getCrosshairTarget(client);
 
-        if (target != null) {
-            return target;
+        if (ApexConfig.triggerBotRequireCrosshair) {
+            if (crosshair == null || !isValidTarget(player, crosshair)) return null;
+            return crosshair;
         }
 
-        if (!ApexConfig.triggerBotRequireCrosshair) {
-            return findNearestValidTarget(client, player);
-        }
-
-        return null;
+        // Otherwise pick the highest-scoring valid target
+        return findBestTarget(client, player, crosshair);
     }
 
     private LivingEntity getCrosshairTarget(MinecraftClient client) {
-        HitResult hitResult = client.crosshairTarget;
-
-        if (!(hitResult instanceof EntityHitResult entityHitResult)) {
-            return null;
-        }
-
-        Entity entity = entityHitResult.getEntity();
-
-        if (!(entity instanceof LivingEntity livingEntity)) {
-            return null;
-        }
-
-        return livingEntity;
+        HitResult hit = client.crosshairTarget;
+        if (!(hit instanceof EntityHitResult ehr)) return null;
+        Entity e = ehr.getEntity();
+        return (e instanceof LivingEntity le) ? le : null;
     }
 
-    private LivingEntity findNearestValidTarget(MinecraftClient client, ClientPlayerEntity player) {
-        LivingEntity nearest = null;
-        double nearestDistanceSq = MAX_REACH_SQ;
+    private LivingEntity findBestTarget(MinecraftClient client, ClientPlayerEntity player,
+                                        LivingEntity crosshairEntity) {
+        LivingEntity best      = null;
+        double       bestScore = Double.NEGATIVE_INFINITY;
 
         for (Entity entity : client.world.getEntities()) {
-            if (!(entity instanceof LivingEntity livingEntity)) {
-                continue;
-            }
+            if (!(entity instanceof LivingEntity le)) continue;
+            if (!isValidTarget(player, le)) continue;
 
-            if (!isValidTarget(player, livingEntity)) {
-                continue;
-            }
-
-            double distanceSq = player.squaredDistanceTo(livingEntity);
-            if (distanceSq <= nearestDistanceSq) {
-                nearest = livingEntity;
-                nearestDistanceSq = distanceSq;
+            double score = scoreTarget(player, le, le == crosshairEntity);
+            if (score > bestScore) {
+                best      = le;
+                bestScore = score;
             }
         }
 
-        return nearest;
+        return best;
     }
 
+    /**
+     * Score a potential target.
+     * Priority order: crit > sprint hit > normal hit.
+     * Within the same tier, closer targets score higher.
+     */
+    private double scoreTarget(ClientPlayerEntity player, LivingEntity target, boolean isCrosshair) {
+        double distanceSq = player.squaredDistanceTo(target);
+
+        double baseScore;
+        if (canCrit(player)) {
+            baseScore = SCORE_CRIT;
+        } else if (canSprintHit(player)) {
+            baseScore = SCORE_SPRINT_HIT;
+        } else {
+            baseScore = SCORE_NORMAL_HIT;
+        }
+
+        // Small bonus for crosshair entity and for proximity
+        double crosshairBonus = isCrosshair ? 200.0 : 0.0;
+        double distanceScore  = -distanceSq; // closer = higher
+
+        return baseScore + crosshairBonus + distanceScore;
+    }
+
+    /**
+     * True if the player is in a state where an attack will deal a critical hit.
+     * Conditions (vanilla): falling (vy < 0), not on ground, not in fluid,
+     * not on ladder/vine, not blind, not sprinting (sprinting gives knockback
+     * but is NOT a crit in vanilla — it cancels crits).
+     */
+    private boolean canCrit(ClientPlayerEntity player) {
+        if (player.isOnGround())    return false;
+        if (player.isSprinting())   return false; // sprint cancels crit
+        if (player.isInFluid())     return false;
+        if (player.isClimbing())    return false;
+        if (player.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.BLINDNESS)) return false;
+        // Must actually be moving downward
+        return player.getVelocity().y < 0;
+    }
+
+    /**
+     * True if the player is sprinting (deals knockback bonus, no damage boost
+     * but still preferred over a plain hit because it knockbacks the target).
+     */
+    private boolean canSprintHit(ClientPlayerEntity player) {
+        return player.isSprinting();
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // Validity / weapon helpers
+    // ─────────────────────────────────────────────────────────────────
+
     private boolean isValidTarget(ClientPlayerEntity player, LivingEntity target) {
-        if (target == null || target == player) {
-            return false;
-        }
+        if (target == null || target == player || !target.isAlive()) return false;
 
-        if (!target.isAlive()) {
-            return false;
-        }
+        if (player.squaredDistanceTo(target) > MAX_REACH_SQ) return false;
 
-        // Hard reach limit.
-        if (player.squaredDistanceTo(target) > MAX_REACH_SQ) {
-            return false;
-        }
-
-        if (target instanceof PlayerEntity targetPlayer) {
-            if (targetPlayer.isSpectator()) {
-                return false;
-            }
+        if (target instanceof PlayerEntity tp) {
+            if (tp.isSpectator()) return false;
         } else if (ApexConfig.triggerBotPlayersOnly) {
             return false;
         }
 
-        if (ApexConfig.triggerBotRequireVisible && !player.canSee(target)) {
-            return false;
-        }
+        if (ApexConfig.triggerBotRequireVisible && !player.canSee(target)) return false;
 
         return true;
     }
 
     private boolean isHoldingWeapon(ClientPlayerEntity player) {
         ItemStack stack = player.getMainHandStack();
+        if (stack.isEmpty()) return false;
 
-        if (stack.isEmpty()) {
-            return false;
-        }
+        return stack.getItem() instanceof AxeItem
+            || stack.isOf(Items.WOODEN_SWORD)
+            || stack.isOf(Items.STONE_SWORD)
+            || stack.isOf(Items.IRON_SWORD)
+            || stack.isOf(Items.GOLDEN_SWORD)
+            || stack.isOf(Items.DIAMOND_SWORD)
+            || stack.isOf(Items.NETHERITE_SWORD)
+            || stack.isOf(Items.MACE)
+            || stack.isOf(Items.TRIDENT);
+    }
 
-        if (stack.getItem() instanceof AxeItem) {
-            return true;
-        }
+    private int getHeldItemHash(ClientPlayerEntity player) {
+        ItemStack stack = player.getMainHandStack();
+        return stack.isEmpty() ? 0 : stack.getItem().hashCode();
+    }
 
-        return stack.isOf(Items.WOODEN_SWORD)
-                || stack.isOf(Items.STONE_SWORD)
-                || stack.isOf(Items.IRON_SWORD)
-                || stack.isOf(Items.GOLDEN_SWORD)
-                || stack.isOf(Items.DIAMOND_SWORD)
-                || stack.isOf(Items.NETHERITE_SWORD);
+    private double getRandomDelayMs() {
+        double min = ApexConfig.TRIGGER_BOT_MIN_RANDOM_DELAY_MS;
+        double max = ApexConfig.triggerBotRandomDelayMs;
+        if (max <= min) return min;
+        return min + Math.random() * (max - min);
     }
 
     private void sendAttackPacket(ClientPlayerEntity player, LivingEntity target) {
-        if (player.networkHandler == null) {
-            return;
-        }
-
-        // Send attack packet directly instead of using interactionManager
-        // This is less detectable than the high-level API
-        player.networkHandler.sendPacket(PlayerInteractEntityC2SPacket.attack(target, player.isSneaking()));
+        if (player.networkHandler == null) return;
+        player.networkHandler.sendPacket(
+            PlayerInteractEntityC2SPacket.attack(target, player.isSneaking()));
     }
 }

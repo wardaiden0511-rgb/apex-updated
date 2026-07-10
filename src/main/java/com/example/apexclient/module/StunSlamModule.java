@@ -1,40 +1,45 @@
 package com.example.apexclient.module;
 
+import com.example.apexclient.ApexConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.AxeItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
 import net.minecraft.util.Hand;
+import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.hit.HitResult;
 
 public class StunSlamModule extends Module {
-    private boolean shieldBroken = false;
-    private int swapCooldownTicks = 0;
-    private LivingEntity targetEntity = null;
-    private boolean swappedToMace = false;
+    private PlayerEntity queuedTarget = null;
+    private long queuedAttackTimeMs = 0L;
+    private boolean wasAttackPressed = false;
+    private int attackCount = 0;
+    private int previousSlot = -1;
 
     public StunSlamModule() {
-        super("Stun Slam");
+        super("Stun Slam", "Combat");
     }
 
     @Override
     protected void onEnable() {
-        shieldBroken = false;
-        swapCooldownTicks = 0;
-        targetEntity = null;
-        swappedToMace = false;
+        queuedTarget = null;
+        queuedAttackTimeMs = 0L;
+        wasAttackPressed = false;
+        attackCount = 0;
+        previousSlot = -1;
     }
 
     @Override
     protected void onDisable() {
-        shieldBroken = false;
-        swapCooldownTicks = 0;
-        targetEntity = null;
-        swappedToMace = false;
+        queuedTarget = null;
+        queuedAttackTimeMs = 0L;
+        wasAttackPressed = false;
+        attackCount = 0;
+        previousSlot = -1;
     }
 
     @Override
@@ -48,44 +53,98 @@ public class StunSlamModule extends Module {
         }
 
         ClientPlayerEntity player = client.player;
+        boolean attackPressed = client.options.attackKey.isPressed();
 
-        // Handle swap cooldown - attack after swap is complete
-        if (swapCooldownTicks > 0) {
-            swapCooldownTicks--;
-            if (swapCooldownTicks == 0 && shieldBroken && targetEntity != null && swappedToMace) {
-                // Attack with mace now that swap is complete
-                attackWithMace(client, player, targetEntity);
-                shieldBroken = false;
-                targetEntity = null;
-                swappedToMace = false;
-            }
-            return;
+        // Detect the first frame of the attack click.
+        if (attackPressed && !wasAttackPressed) {
+            tryQueueStunSlam(client, player);
         }
 
-        // Check if player is holding an axe
+        wasAttackPressed = attackPressed;
+
+        runQueuedAttack(client, player);
+    }
+
+    private void tryQueueStunSlam(MinecraftClient client, ClientPlayerEntity player) {
         if (!isHoldingAxe(player)) {
             return;
         }
 
-        // Find nearest enemy
-        LivingEntity target = findNearestEnemy(client, player);
+        PlayerEntity target = getCrosshairPlayerTarget(client);
         if (target == null) {
             return;
         }
 
-        // Check if target has shield
-        if (!targetHasShield(target)) {
+        // Queue the double-click combo: axe hit -> swap to mace -> mace hit
+        double delayMs = Math.max(10.0, Math.min(200.0, ApexConfig.stunSlamSwapDelayMs));
+        queuedTarget = target;
+        queuedAttackTimeMs = System.currentTimeMillis() + Math.round(delayMs);
+        attackCount = 0;
+        previousSlot = player.getInventory().getSelectedSlot();
+    }
+
+    private void runQueuedAttack(MinecraftClient client, ClientPlayerEntity player) {
+        if (queuedTarget == null) {
             return;
         }
 
-        // Check if shield was just broken (axe shield break)
-        if (wasShieldBroken(client, player, target)) {
-            shieldBroken = true;
-            targetEntity = target;
-            swappedToMace = false;
-            swapToMace(client, player);
-            swapCooldownTicks = (int) com.example.apexclient.ApexConfig.stunSlamSwapDelayTicks;
+        if (System.currentTimeMillis() < queuedAttackTimeMs) {
+            return;
         }
+
+        PlayerEntity target = queuedTarget;
+        attackCount++;
+
+        // First attack: still holding axe (shield break)
+        if (attackCount == 1) {
+            // Swap to mace for the second hit
+            int maceSlot = findMaceSlot(player);
+            if (maceSlot != -1) {
+                player.getInventory().setSelectedSlot(maceSlot);
+                if (player.networkHandler != null) {
+                    player.networkHandler.sendPacket(new UpdateSelectedSlotC2SPacket(maceSlot));
+                }
+            }
+            // Schedule the second attack
+            double delayMs = Math.max(10.0, Math.min(200.0, ApexConfig.stunSlamSwapDelayMs));
+            queuedAttackTimeMs = System.currentTimeMillis() + Math.round(delayMs);
+            return;
+        }
+
+        // Second attack: now holding mace (the slam)
+        if (attackCount >= 2) {
+            if (!target.isAlive() || target.isSpectator()) {
+                resetCombo();
+                return;
+            }
+
+            // Safety distance check
+            if (player.squaredDistanceTo(target) > 36.0) {
+                resetCombo();
+                return;
+            }
+
+            client.interactionManager.attackEntity(player, target);
+            player.swingHand(Hand.MAIN_HAND);
+
+            // Restore previous slot
+            if (previousSlot >= 0 && previousSlot <= 8) {
+                player.getInventory().setSelectedSlot(previousSlot);
+                if (player.networkHandler != null) {
+                    player.networkHandler.sendPacket(new UpdateSelectedSlotC2SPacket(previousSlot));
+                }
+            }
+
+            resetCombo();
+            return;
+        }
+    }
+
+    private void resetCombo() {
+        queuedTarget = null;
+        queuedAttackTimeMs = 0L;
+        attackCount = 0;
+        previousSlot = -1;
     }
 
     private boolean isHoldingAxe(ClientPlayerEntity player) {
@@ -93,92 +152,34 @@ public class StunSlamModule extends Module {
         return !stack.isEmpty() && stack.getItem() instanceof AxeItem;
     }
 
-    private LivingEntity findNearestEnemy(MinecraftClient client, ClientPlayerEntity player) {
-        LivingEntity nearest = null;
-        double nearestDistanceSq = Double.MAX_VALUE;
+    private PlayerEntity getCrosshairPlayerTarget(MinecraftClient client) {
+        HitResult hitResult = client.crosshairTarget;
 
-        for (var entity : client.world.getEntities()) {
-            if (!(entity instanceof LivingEntity livingEntity)) {
-                continue;
-            }
-
-            if (entity == player) {
-                continue;
-            }
-
-            if (!entity.isAlive()) {
-                continue;
-            }
-
-            // Check if within range
-            double distanceSq = player.squaredDistanceTo(entity);
-            if (distanceSq > 9.0) { // 3 blocks range
-                continue;
-            }
-
-            if (distanceSq < nearestDistanceSq) {
-                nearest = livingEntity;
-                nearestDistanceSq = distanceSq;
-            }
+        if (!(hitResult instanceof EntityHitResult entityHitResult)) {
+            return null;
         }
 
-        return nearest;
-    }
+        Entity entity = entityHitResult.getEntity();
 
-    private boolean targetHasShield(LivingEntity target) {
-        if (target instanceof PlayerEntity targetPlayer) {
-            ItemStack offHand = targetPlayer.getOffHandStack();
-            ItemStack mainHand = targetPlayer.getMainHandStack();
-            return offHand.getItem() == Items.SHIELD || mainHand.getItem() == Items.SHIELD;
-        }
-        return false;
-    }
-
-    private boolean wasShieldBroken(MinecraftClient client, ClientPlayerEntity player, LivingEntity target) {
-        // Check if attack cooldown is ready and looking at target
-        return player.getAttackCooldownProgress(0.0F) >= 0.9F && isLookingAtTarget(player, target);
-    }
-
-    private boolean isLookingAtTarget(ClientPlayerEntity player, LivingEntity target) {
-        // Simple check if player is looking at the target
-        double dx = target.getX() - player.getX();
-        double dz = target.getZ() - player.getZ();
-        double angle = Math.toDegrees(Math.atan2(dz, dx));
-        double playerYaw = player.getYaw() % 360;
-        if (playerYaw < 0) playerYaw += 360;
-
-        double angleDiff = Math.abs(angle - playerYaw);
-        return angleDiff < 30 || angleDiff > 330;
-    }
-
-    private void swapToMace(MinecraftClient client, ClientPlayerEntity player) {
-        int maceSlot = findMaceSlot(player);
-        if (maceSlot == -1) {
-            return;
+        if (!(entity instanceof PlayerEntity target)) {
+            return null;
         }
 
-        // Swap to mace via packet and client-side
-        player.getInventory().setSelectedSlot(maceSlot);
-        if (player.networkHandler != null) {
-            player.networkHandler.sendPacket(new UpdateSelectedSlotC2SPacket(maceSlot));
+        if (target == client.player) {
+            return null;
         }
-        swappedToMace = true;
-    }
 
-    private void attackWithMace(MinecraftClient client, ClientPlayerEntity player, LivingEntity target) {
-        // Attack with mace
-        if (player.networkHandler != null) {
-            player.networkHandler.sendPacket(PlayerInteractEntityC2SPacket.attack(target, player.isSneaking()));
+        if (!target.isAlive() || target.isSpectator()) {
+            return null;
         }
-        player.swingHand(Hand.MAIN_HAND);
+
+        return target;
     }
 
     private int findMaceSlot(ClientPlayerEntity player) {
         for (int i = 0; i < 9; i++) {
             ItemStack stack = player.getInventory().getStack(i);
-            if (stack.getItem() == Items.MACE) {
-                return i;
-            }
+            if (!stack.isEmpty() && stack.isOf(Items.MACE)) return i;
         }
         return -1;
     }

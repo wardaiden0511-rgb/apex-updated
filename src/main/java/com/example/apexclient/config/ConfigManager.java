@@ -47,6 +47,10 @@ public class ConfigManager {
 
         // Shield Stun
         general.addProperty("shieldStunDelayMs", ApexConfig.clampShieldStunDelayMs(ApexConfig.shieldStunDelayMs));
+        general.addProperty("shieldStunDoubleClickDelayMs", ApexConfig.clampShieldStunDelayMs(ApexConfig.shieldStunDoubleClickDelayMs));
+
+        // Stun Slam
+        general.addProperty("stunSlamSwapDelayMs", ApexConfig.clampStunSlamSwapDelayMs(ApexConfig.stunSlamSwapDelayMs));
 
         // Auto Drain
         general.addProperty("autoDrainWeb", ApexConfig.autoDrainWeb);
@@ -142,6 +146,14 @@ public class ConfigManager {
 
             if (general.has("shieldStunDelayMs")) {
                 ApexConfig.shieldStunDelayMs = general.get("shieldStunDelayMs").getAsDouble();
+            }
+
+            if (general.has("shieldStunDoubleClickDelayMs")) {
+                ApexConfig.shieldStunDoubleClickDelayMs = general.get("shieldStunDoubleClickDelayMs").getAsDouble();
+            }
+
+            if (general.has("stunSlamSwapDelayMs")) {
+                ApexConfig.stunSlamSwapDelayMs = general.get("stunSlamSwapDelayMs").getAsDouble();
             }
 
             if (general.has("autoDrainWeb")) {
@@ -283,6 +295,8 @@ public class ConfigManager {
         ApexConfig.aimAssistSpeed = ApexConfig.clampAimAssistSpeed(ApexConfig.aimAssistSpeed);
         ApexConfig.aimAssistRange = ApexConfig.clampAimAssistRange(ApexConfig.aimAssistRange);
         ApexConfig.shieldStunDelayMs = ApexConfig.clampShieldStunDelayMs(ApexConfig.shieldStunDelayMs);
+        ApexConfig.shieldStunDoubleClickDelayMs = ApexConfig.clampShieldStunDelayMs(ApexConfig.shieldStunDoubleClickDelayMs);
+        ApexConfig.stunSlamSwapDelayMs = ApexConfig.clampStunSlamSwapDelayMs(ApexConfig.stunSlamSwapDelayMs);
         ApexConfig.autoDrainRange = ApexConfig.clampAutoDrainRange(ApexConfig.autoDrainRange);
         ApexConfig.triggerBotRandomDelayMs = ApexConfig.clampTriggerBotRandomDelayMs(ApexConfig.triggerBotRandomDelayMs);
     }

@@ -12,35 +12,39 @@ import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 public class ModuleConfigScreen extends Screen {
-    private static final int PANEL_WIDTH = 420;
-    private static final int PANEL_HEIGHT = 360;
+    private static final int PANEL_WIDTH = 320;
+    private static final int PANEL_HEIGHT = 280;
 
-    private static final int COLOR_OVERLAY = 0xB8000000;
-    private static final int COLOR_OUTER = 0xFF070708;
-    private static final int COLOR_PANEL = 0xFF101013;
-    private static final int COLOR_HEADER = 0xFF1A0A0D;
-    private static final int COLOR_ROW = 0xFF17171C;
-    private static final int COLOR_ROW_HOVER = 0xFF21191D;
-
-    private static final int COLOR_RED = 0xFFFF334D;
-    private static final int COLOR_RED_SOFT = 0xFFFF6A7A;
-    private static final int COLOR_RED_DARK = 0xFF6D111D;
-    private static final int COLOR_GREEN = 0xFF4DFF88;
-    private static final int COLOR_GREEN_DARK = 0xFF123F24;
-    private static final int COLOR_GLOW = 0x33FF334D;
-
-    private static final int COLOR_TEXT = 0xFFEDEDED;
-    private static final int COLOR_MUTED = 0xFF9A9AA2;
+    // ===== GLASSY COLOR PALETTE =====
+    private static final int COLOR_OVERLAY = 0x90000000;
+    private static final int COLOR_GLASS_BG = 0xB015151A;
+    private static final int COLOR_GLASS_DARK = 0x900A0A0E;
+    private static final int COLOR_GLASS_HOVER = 0xB01E1A22;
+    private static final int COLOR_ACCENT = 0x80FF334D;
+    private static final int COLOR_ACCENT_GLOW = 0x40FF334D;
+    // Text
+    private static final int COLOR_TEXT = 0xFFF0F0F5;
+    private static final int COLOR_TEXT_DIM = 0xFFB0B0C0;
+    private static final int COLOR_TEXT_MUTED = 0xFF707080;
+    // Toggle
+    private static final int COLOR_TOGGLE_ON = 0x804DFF88;
+    private static final int COLOR_TOGGLE_OFF = 0x80FF334D;
+    // Slider
+    private static final int COLOR_SLIDER_TRACK = 0x602A2A32;
+    private static final int COLOR_SLIDER_FILL = 0x80FF334D;
+    private static final int COLOR_SLIDER_KNOB = 0xB0F0F0F5;
 
     private static final int SLIDER_NONE = -1;
     private static final int SLIDER_AIM_SPEED = 0;
     private static final int SLIDER_AIM_RANGE = 1;
-    private static final int SLIDER_SHIELD_DELAY = 2;
+    private static final int SLIDER_SHIELD_DOUBLE_CLICK_DELAY = 2;
     private static final int SLIDER_AUTO_DRAIN_RANGE = 3;
-    private static final int SLIDER_TRIGGER_RANDOM_DELAY = 4;
-    private static final int SLIDER_PRESSURE_WEB_DELAY = 5;
-    private static final int SLIDER_PRESSURE_WEB_SWAP_SPEED = 6;
-    private static final int SLIDER_STUN_SLAM_SWAP_DELAY = 7;
+    private static final int SLIDER_AUTO_DRAIN_ROTATION_SPEED = 4;
+    private static final int SLIDER_TRIGGER_RANDOM_DELAY = 5;
+    private static final int SLIDER_PRESSURE_WEB_DELAY = 6;
+    private static final int SLIDER_PRESSURE_WEB_SWAP_SPEED = 7;
+    private static final int SLIDER_STUN_SLAM_SWAP_DELAY = 8;
+    private static final int SLIDER_AUTO_JUMP_RESET_MISS_CHANCE = 9;
 
     private final Module module;
 
@@ -57,213 +61,236 @@ public class ModuleConfigScreen extends Screen {
         int panelX = getPanelX();
         int panelY = getPanelY();
 
+        // Dark overlay
         context.fill(0, 0, this.width, this.height, COLOR_OVERLAY);
 
-        // Glow effect with rounded corners
-        context.fill(panelX + 8, panelY + 8, panelX + PANEL_WIDTH + 8, panelY + PANEL_HEIGHT + 8, COLOR_GLOW);
-        context.fill(panelX + 6, panelY + 6, panelX + PANEL_WIDTH + 6, panelY + PANEL_HEIGHT + 6, 0x77000000);
-        drawRoundedRect(context, panelX, panelY, PANEL_WIDTH, PANEL_HEIGHT, 12, COLOR_OUTER);
-        drawRoundedRect(context, panelX + 1, panelY + 1, PANEL_WIDTH - 2, PANEL_HEIGHT - 2, 11, COLOR_PANEL);
+        // === GLASSY PANEL ===
+        drawGlassyPanel(context, panelX, panelY, PANEL_WIDTH, PANEL_HEIGHT);
 
-        // Header with rounded top corners
-        drawRoundedRect(context, panelX + 1, panelY + 1, PANEL_WIDTH - 2, 39, 10, COLOR_HEADER);
-        context.fill(panelX + 1, panelY + 40, panelX + PANEL_WIDTH - 1, panelY + 41, COLOR_RED);
+        // === HEADER ===
+        drawHeader(context, panelX, panelY, mouseX, mouseY);
 
-        context.drawText(this.textRenderer, this.title, panelX + 26, panelY + 14, COLOR_TEXT, false);
-        context.drawText(this.textRenderer, "settings", panelX + PANEL_WIDTH - 108, panelY + 14, COLOR_MUTED, false);
-
-        drawBackButton(context, mouseX, mouseY);
-
+        // === MODULE SETTINGS ===
         if (isAimAssist()) {
-            drawSlider(context, mouseX, mouseY, 0, "Aim Speed", ApexConfig.aimAssistSpeed,
+            drawSlider(context, mouseX, mouseY, 0, "Speed", ApexConfig.aimAssistSpeed,
                     ApexConfig.AIM_ASSIST_MIN_SPEED, ApexConfig.AIM_ASSIST_MAX_SPEED);
-            drawSlider(context, mouseX, mouseY, 1, "Aim Range", ApexConfig.aimAssistRange,
+            drawSlider(context, mouseX, mouseY, 1, "Range", ApexConfig.aimAssistRange,
                     ApexConfig.AIM_ASSIST_MIN_RANGE, ApexConfig.AIM_ASSIST_MAX_RANGE);
-            drawToggle(context, mouseX, mouseY, 2, "Through Walls", ApexConfig.aimAssistThroughWalls,
-                    "Track even if target is behind blocks");
-            drawToggle(context, mouseX, mouseY, 3, "Vertical Assist", ApexConfig.aimAssistVertical,
-                    "ON = yaw + pitch, OFF = horizontal only");
+            drawToggle(context, mouseX, mouseY, 2, "Through Walls", ApexConfig.aimAssistThroughWalls);
+            drawToggle(context, mouseX, mouseY, 3, "Vertical", ApexConfig.aimAssistVertical);
             drawBindRow(context, mouseX, mouseY, 4);
         } else if (isShieldStun()) {
-            drawSlider(context, mouseX, mouseY, 0, "Hit Delay", ApexConfig.shieldStunDelayMs,
-                    ApexConfig.SHIELD_STUN_MIN_DELAY_MS, ApexConfig.SHIELD_STUN_MAX_DELAY_MS);
-            drawInfoRow(context, mouseX, mouseY, 1,
-                    "After axe shield break, queues hit",
-                    "Delay range: 5 ms to 200 ms");
-            drawBindRow(context, mouseX, mouseY, 2);
+            drawSlider(context, mouseX, mouseY, 0, "Double Click Delay", ApexConfig.shieldStunDoubleClickDelayMs,
+                    10.0, 100.0);
+            drawBindRow(context, mouseX, mouseY, 1);
         } else if (isAutoDrain()) {
-            drawToggle(context, mouseX, mouseY, 0, "Web Drain", ApexConfig.autoDrainWeb,
-                    "Use cobwebs to block enemy water");
-            drawToggle(context, mouseX, mouseY, 1, "Block Drain", ApexConfig.autoDrainBlock,
-                    "Use normal blocks to block enemy water");
-            drawToggle(context, mouseX, mouseY, 2, "Bucket Drain", ApexConfig.autoDrainBucket,
-                    "Use empty bucket to pick up water");
-            drawSlider(context, mouseX, mouseY, 3, "Drain Range", ApexConfig.autoDrainRange,
+            drawToggle(context, mouseX, mouseY, 0, "Web", ApexConfig.autoDrainWeb);
+            drawToggle(context, mouseX, mouseY, 1, "Block", ApexConfig.autoDrainBlock);
+            drawToggle(context, mouseX, mouseY, 2, "Bucket", ApexConfig.autoDrainBucket);
+            drawSlider(context, mouseX, mouseY, 3, "Range", ApexConfig.autoDrainRange,
                     ApexConfig.AUTO_DRAIN_MIN_RANGE, ApexConfig.AUTO_DRAIN_MAX_RANGE);
-            drawBindRow(context, mouseX, mouseY, 4);
+            drawSlider(context, mouseX, mouseY, 4, "Rotation Speed", ApexConfig.autoDrainRotationSpeed,
+                    1.0, 10.0);
+            drawBindRow(context, mouseX, mouseY, 5);
         } else if (isTriggerbot()) {
-            drawSlider(context, mouseX, mouseY, 0, "Random Delay", ApexConfig.triggerBotRandomDelayMs,
+            drawSlider(context, mouseX, mouseY, 0, "Delay", ApexConfig.triggerBotRandomDelayMs,
                     ApexConfig.TRIGGER_BOT_MIN_RANDOM_DELAY_MS, ApexConfig.TRIGGER_BOT_MAX_RANDOM_DELAY_MS);
-            drawToggle(context, mouseX, mouseY, 1, "Players Only", ApexConfig.triggerBotPlayersOnly,
-                    "Only attack player targets");
-            drawToggle(context, mouseX, mouseY, 2, "Weapon Only", ApexConfig.triggerBotWeaponOnly,
-                    "Only attack with sword or axe");
-            drawToggle(context, mouseX, mouseY, 3, "Require Visible", ApexConfig.triggerBotRequireVisible,
-                    "Only attack visible targets");
-            drawToggle(context, mouseX, mouseY, 4, "Require Crosshair", ApexConfig.triggerBotRequireCrosshair,
-                    "Only attack target under crosshair");
+            drawToggle(context, mouseX, mouseY, 1, "Players", ApexConfig.triggerBotPlayersOnly);
+            drawToggle(context, mouseX, mouseY, 2, "Weapon", ApexConfig.triggerBotWeaponOnly);
+            drawToggle(context, mouseX, mouseY, 3, "Visible", ApexConfig.triggerBotRequireVisible);
+            drawToggle(context, mouseX, mouseY, 4, "Crosshair", ApexConfig.triggerBotRequireCrosshair);
             drawBindRow(context, mouseX, mouseY, 5);
         } else if (isPressureWeb()) {
-            drawToggle(context, mouseX, mouseY, 0, "Enabled", ApexConfig.pressureWebEnabled,
-                    "Auto-place cobweb on pressure plate");
-            drawSlider(context, mouseX, mouseY, 1, "Web Delay", ApexConfig.pressureWebDelayTicks,
+            drawToggle(context, mouseX, mouseY, 0, "Enabled", ApexConfig.pressureWebEnabled);
+            drawSlider(context, mouseX, mouseY, 1, "Delay", ApexConfig.pressureWebDelayTicks,
                     ApexConfig.PRESSURE_WEB_MIN_DELAY_TICKS, ApexConfig.PRESSURE_WEB_MAX_DELAY_TICKS);
-            drawSlider(context, mouseX, mouseY, 2, "Swap Speed", ApexConfig.pressureWebSwapSpeedTicks,
+            drawSlider(context, mouseX, mouseY, 2, "Speed", ApexConfig.pressureWebSwapSpeedTicks,
                     ApexConfig.PRESSURE_WEB_MIN_SWAP_SPEED_TICKS, ApexConfig.PRESSURE_WEB_MAX_SWAP_SPEED_TICKS);
-            drawInfoRow(context, mouseX, mouseY, 3,
-                    "Auto-places cobweb after pressure plate",
-                    "Requires cobweb in hotbar");
-            drawBindRow(context, mouseX, mouseY, 4);
+            drawBindRow(context, mouseX, mouseY, 3);
         } else if (isStunSlam()) {
-            drawSlider(context, mouseX, mouseY, 0, "Swap Delay", ApexConfig.stunSlamSwapDelayTicks,
-                    ApexConfig.STUN_SLAM_MIN_SWAP_DELAY_TICKS, ApexConfig.STUN_SLAM_MAX_SWAP_DELAY_TICKS);
-            drawInfoRow(context, mouseX, mouseY, 1,
-                    "Auto-swap to mace after shield break",
-                    "Requires axe and mace in hotbar");
-            drawBindRow(context, mouseX, mouseY, 2);
+            drawSlider(context, mouseX, mouseY, 0, "Swap Delay", ApexConfig.stunSlamSwapDelayMs,
+                    ApexConfig.STUN_SLAM_MIN_SWAP_DELAY_MS, ApexConfig.STUN_SLAM_MAX_SWAP_DELAY_MS);
+            drawBindRow(context, mouseX, mouseY, 1);
+        } else if (isAutoJumpReset()) {
+            drawSlider(context, mouseX, mouseY, 0, "Miss Chance", ApexConfig.autoJumpResetMissChance,
+                    0.0, 100.0);
+            drawBindRow(context, mouseX, mouseY, 1);
         } else {
-            drawInfoRow(context, mouseX, mouseY, 0, "No settings for this module", "Only bind/toggle available from main GUI");
+            drawInfoRow(context, mouseX, mouseY, 0, "No settings");
         }
     }
 
-    private void drawBackButton(DrawContext context, int mouseX, int mouseY) {
-        int panelX = getPanelX();
-        int panelY = getPanelY();
+    // ===== GLASSY EFFECTS =====
 
-        int backX = panelX + PANEL_WIDTH - 72;
-        int backY = panelY + 11;
-        boolean backHover = isInside(mouseX, mouseY, backX, backY, 54, 18);
+    private void drawGlassyPanel(DrawContext context, int x, int y, int w, int h) {
+        // Subtle outer glow
+        for (int i = 3; i >= 1; i--) {
+            int alpha = 6 - i * 2;
+            int glowColor = (alpha << 24) | 0xFF334D;
+            drawRoundedRect(context, x - i, y - i, w + i * 2, h + i * 2, 14 + i, glowColor);
+        }
 
-        drawRoundedRect(context, backX, backY, 54, 18, 6, backHover ? COLOR_RED_DARK : 0xFF251116);
-        context.drawText(this.textRenderer, "Back", backX + 14, backY + 5, backHover ? 0xFFFFFFFF : 0xFFFFA3AF, false);
+        // Main glassy background
+        drawRoundedRect(context, x, y, w, h, 14, COLOR_GLASS_BG);
+
+        // Accent border (top edge highlight)
+        drawRoundedRect(context, x, y, w, 2, 14, COLOR_ACCENT);
+
+        // Subtle inner highlight
+        drawRoundedRect(context, x + 1, y + 1, w - 2, h - 2, 13, COLOR_GLASS_DARK);
     }
+
+    private void drawHeader(DrawContext context, int panelX, int panelY, int mouseX, int mouseY) {
+        int headerY = panelY + 8;
+        context.drawText(this.textRenderer, this.title, panelX + 16, headerY, COLOR_TEXT, false);
+
+        // Back button (glassy pill)
+        int backX = panelX + PANEL_WIDTH - 40;
+        int backY = panelY + 6;
+        boolean backHover = isInside(mouseX, mouseY, backX, backY, 32, 20);
+
+        int backBg = backHover ? COLOR_GLASS_HOVER : COLOR_GLASS_DARK;
+        drawRoundedRect(context, backX, backY, 32, 20, 10, backBg);
+        context.drawText(this.textRenderer, "✕", backX + 12, backY + 5, COLOR_TEXT, false);
+    }
+
+    // ===== SLIDER =====
 
     private void drawSlider(DrawContext context, int mouseX, int mouseY, int index, String label, double value, double min, double max) {
         int panelX = getPanelX();
         int panelY = getPanelY();
 
-        int x = panelX + 18;
-        int y = panelY + 56 + index * 34;
-        int w = PANEL_WIDTH - 36;
-        int h = 28;
+        int x = panelX + 16;
+        int y = panelY + 40 + index * 28;
+        int w = PANEL_WIDTH - 32;
+        int h = 24;
 
         boolean hovered = isInside(mouseX, mouseY, x, y, w, h);
-        drawRoundedRect(context, x, y, w, h, 6, hovered ? COLOR_ROW_HOVER : COLOR_ROW);
-        drawRoundedRect(context, x, y, 3, h, 3, COLOR_RED);
 
+        // Row background (glassy)
+        if (hovered) {
+            drawRoundedRect(context, x, y, w, h, 12, COLOR_GLASS_HOVER);
+        }
+
+        // Label and value
         String valueText = String.format(java.util.Locale.US, "%.1f", value);
-        context.drawText(this.textRenderer, label, x + 12, y + 4, COLOR_TEXT, false);
-        context.drawText(this.textRenderer, valueText, x + w - 54, y + 4, 0xFFFFA3AF, false);
+        context.drawText(this.textRenderer, label, x + 8, y + 4, COLOR_TEXT, false);
 
-        int trackX = x + 12;
-        int trackY = y + h - 8;
-        int trackW = w - 24;
-        int trackH = 4;
+        int valueWidth = this.textRenderer.getWidth(valueText);
+        context.drawText(this.textRenderer, valueText, x + w - 8 - valueWidth, y + 4, COLOR_TEXT_DIM, false);
+
+        // Slider track
+        int trackX = x + 8;
+        int trackY = y + h - 6;
+        int trackW = w - 16;
+        int trackH = 3;
 
         double normalized = (value - min) / (max - min);
         if (normalized < 0.0) normalized = 0.0;
         if (normalized > 1.0) normalized = 1.0;
 
-        context.fill(trackX, trackY, trackX + trackW, trackY + trackH, 0xFF2B2B30);
+        // Track background
+        drawRoundedRect(context, trackX, trackY, trackW, trackH, 1, COLOR_SLIDER_TRACK);
 
+        // Filled portion
         int filledW = (int) Math.round(trackW * normalized);
-        context.fill(trackX, trackY, trackX + filledW, trackY + trackH, COLOR_RED);
+        if (filledW > 0) {
+            drawRoundedRect(context, trackX, trackY, filledW, trackH, 1, COLOR_SLIDER_FILL);
+        }
 
-        int knobW = 8;
-        int knobH = 12;
-        int knobX = trackX + filledW - knobW / 2;
-        int knobY = trackY - 4;
-        context.fill(knobX, knobY, knobX + knobW, knobY + knobH, 0xFFFFCCD2);
+        // Knob
+        int knobSize = 8;
+        int knobX = trackX + filledW - knobSize / 2;
+        int knobY = trackY - 2;
+        drawRoundedRect(context, knobX, knobY, knobSize, knobSize, 4, COLOR_SLIDER_KNOB);
     }
 
-    private void drawToggle(DrawContext context, int mouseX, int mouseY, int index, String label, boolean enabled, String description) {
+    // ===== TOGGLE =====
+
+    private void drawToggle(DrawContext context, int mouseX, int mouseY, int index, String label, boolean enabled) {
         int panelX = getPanelX();
         int panelY = getPanelY();
 
-        int x = panelX + 18;
-        int y = panelY + 56 + index * 34;
-        int w = PANEL_WIDTH - 36;
-        int h = 28;
+        int x = panelX + 16;
+        int y = panelY + 40 + index * 28;
+        int w = PANEL_WIDTH - 32;
+        int h = 24;
 
         boolean hovered = isInside(mouseX, mouseY, x, y, w, h);
-        int stateColor = enabled ? COLOR_GREEN : COLOR_RED;
-        int stateDark = enabled ? COLOR_GREEN_DARK : COLOR_RED_DARK;
 
-        drawRoundedRect(context, x, y, w, h, 6, hovered ? COLOR_ROW_HOVER : COLOR_ROW);
-        drawRoundedRect(context, x, y, 3, h, 3, stateColor);
+        // Row background (glassy)
+        if (hovered) {
+            drawRoundedRect(context, x, y, w, h, 12, COLOR_GLASS_HOVER);
+        }
 
-        context.drawText(this.textRenderer, label, x + 12, y + 4, COLOR_TEXT, false);
-        context.drawText(this.textRenderer, description, x + 12, y + 17, COLOR_MUTED, false);
+        // Label
+        context.drawText(this.textRenderer, label, x + 8, y + 7, COLOR_TEXT, false);
 
-        int pillW = 54;
-        int pillH = 16;
-        int pillX = x + w - pillW - 10;
-        int pillY = y + 6;
-
-        drawRoundedRect(context, pillX, pillY, pillW, pillH, 8, stateDark);
-        drawRoundedRect(context, pillX + 1, pillY + 1, pillW - 2, pillH - 2, 7, enabled ? 0xFF102A19 : 0xFF351017);
-
-        int dot = 8;
-        int dotX = enabled ? pillX + pillW - dot - 5 : pillX + 5;
-        int dotY = pillY + 4;
-        context.fill(dotX, dotY, dotX + dot, dotY + dot, stateColor);
-
-        String stateText = enabled ? "ON" : "OFF";
-        int textX = enabled ? pillX + 10 : pillX + 22;
-        context.drawText(this.textRenderer, stateText, textX, pillY + 4, enabled ? 0xFFB9FFD0 : 0xFFFFA3AF, false);
+        // Toggle indicator (smooth bean/pill shape)
+        int toggleX = x + w - 36;
+        int toggleColor = enabled ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF;
+        drawRoundedRect(context, toggleX, y + 6, 28, 12, 6, toggleColor);
     }
+
+    // ===== BIND ROW =====
 
     private void drawBindRow(DrawContext context, int mouseX, int mouseY, int index) {
         int panelX = getPanelX();
         int panelY = getPanelY();
 
-        int x = panelX + 18;
-        int y = panelY + 56 + index * 34;
-        int w = PANEL_WIDTH - 36;
-        int h = 28;
+        int x = panelX + 16;
+        int y = panelY + 40 + index * 28;
+        int w = PANEL_WIDTH - 32;
+        int h = 24;
 
         boolean hovered = isInside(mouseX, mouseY, x, y, w, h);
+        int accentColor = waitingForBind ? COLOR_TOGGLE_ON : COLOR_ACCENT;
 
-        drawRoundedRect(context, x, y, w, h, 6, hovered ? COLOR_ROW_HOVER : COLOR_ROW);
-        drawRoundedRect(context, x, y, 3, h, 3, waitingForBind ? COLOR_GREEN : COLOR_RED);
-
-        context.drawText(this.textRenderer, "Bind", x + 12, y + 4, COLOR_TEXT, false);
-
-        String bindText;
-        if (waitingForBind) {
-            bindText = "Press a key...  (ESC cancels, BACKSPACE clears)";
-        } else {
-            bindText = "Current: " + KeyBindManager.getBindName(module) + "  |  Click to change";
+        // Row background (glassy)
+        if (hovered) {
+            drawRoundedRect(context, x, y, w, h, 12, COLOR_GLASS_HOVER);
         }
 
-        context.drawText(this.textRenderer, bindText, x + 12, y + 17, waitingForBind ? 0xFFB9FFD0 : COLOR_MUTED, false);
+        // Accent indicator
+        context.fill(x + 2, y + 8, x + 4, y + 16, accentColor);
+
+        // Label
+        context.drawText(this.textRenderer, "Bind", x + 8, y + 7, COLOR_TEXT, false);
+
+        // Bind text
+        String bindText;
+        if (waitingForBind) {
+            bindText = "Press key...";
+        } else {
+            bindText = KeyBindManager.getBindName(module);
+        }
+
+        int bindWidth = this.textRenderer.getWidth(bindText);
+        context.drawText(this.textRenderer, bindText, x + w - 8 - bindWidth, y + 7, COLOR_TEXT_DIM, false);
     }
 
-    private void drawInfoRow(DrawContext context, int mouseX, int mouseY, int index, String label, String description) {
+    // ===== INFO ROW =====
+
+    private void drawInfoRow(DrawContext context, int mouseX, int mouseY, int index, String label) {
         int panelX = getPanelX();
         int panelY = getPanelY();
 
-        int x = panelX + 18;
-        int y = panelY + 56 + index * 34;
-        int w = PANEL_WIDTH - 36;
-        int h = 28;
+        int x = panelX + 16;
+        int y = panelY + 40 + index * 28;
+        int w = PANEL_WIDTH - 32;
+        int h = 24;
 
         boolean hovered = isInside(mouseX, mouseY, x, y, w, h);
-        drawRoundedRect(context, x, y, w, h, 6, hovered ? COLOR_ROW_HOVER : COLOR_ROW);
-        drawRoundedRect(context, x, y, 3, h, 3, COLOR_RED_DARK);
-        context.drawText(this.textRenderer, label, x + 12, y + 4, COLOR_TEXT, false);
-        context.drawText(this.textRenderer, description, x + 12, y + 17, COLOR_MUTED, false);
+
+        // Row background (glassy)
+        if (hovered) {
+            drawRoundedRect(context, x, y, w, h, 12, COLOR_GLASS_HOVER);
+        }
+
+        context.drawText(this.textRenderer, label, x + 8, y + 7, COLOR_TEXT_MUTED, false);
     }
+
+    // ===== INPUT HANDLING =====
 
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
@@ -278,7 +305,8 @@ public class ModuleConfigScreen extends Screen {
         int panelX = getPanelX();
         int panelY = getPanelY();
 
-        if (isInside(mouseX, mouseY, panelX + PANEL_WIDTH - 72, panelY + 11, 54, 18)) {
+        // Back button
+        if (isInside(mouseX, mouseY, panelX + PANEL_WIDTH - 40, panelY + 6, 32, 20)) {
             if (this.client != null) {
                 this.client.setScreen(new com.example.apexclient.ApexScreen());
             }
@@ -292,14 +320,15 @@ public class ModuleConfigScreen extends Screen {
             if (handleAimToggleClick(mouseX, mouseY, 3, false)) return true;
             if (handleBindRowClick(mouseX, mouseY, 4)) return true;
         } else if (isShieldStun()) {
-            if (startSliderDrag(mouseX, mouseY, 0, SLIDER_SHIELD_DELAY)) return true;
-            if (handleBindRowClick(mouseX, mouseY, 2)) return true;
+            if (startSliderDrag(mouseX, mouseY, 0, SLIDER_SHIELD_DOUBLE_CLICK_DELAY)) return true;
+            if (handleBindRowClick(mouseX, mouseY, 1)) return true;
         } else if (isAutoDrain()) {
             if (handleAutoDrainToggleClick(mouseX, mouseY, 0, 0)) return true;
             if (handleAutoDrainToggleClick(mouseX, mouseY, 1, 1)) return true;
             if (handleAutoDrainToggleClick(mouseX, mouseY, 2, 2)) return true;
             if (startSliderDrag(mouseX, mouseY, 3, SLIDER_AUTO_DRAIN_RANGE)) return true;
-            if (handleBindRowClick(mouseX, mouseY, 4)) return true;
+            if (startSliderDrag(mouseX, mouseY, 4, SLIDER_AUTO_DRAIN_ROTATION_SPEED)) return true;
+            if (handleBindRowClick(mouseX, mouseY, 5)) return true;
         } else if (isTriggerbot()) {
             if (startSliderDrag(mouseX, mouseY, 0, SLIDER_TRIGGER_RANDOM_DELAY)) return true;
             if (handleTriggerToggleClick(mouseX, mouseY, 1, 0)) return true;
@@ -311,10 +340,13 @@ public class ModuleConfigScreen extends Screen {
             if (handlePressureWebToggleClick(mouseX, mouseY, 0)) return true;
             if (startSliderDrag(mouseX, mouseY, 1, SLIDER_PRESSURE_WEB_DELAY)) return true;
             if (startSliderDrag(mouseX, mouseY, 2, SLIDER_PRESSURE_WEB_SWAP_SPEED)) return true;
-            if (handleBindRowClick(mouseX, mouseY, 4)) return true;
+            if (handleBindRowClick(mouseX, mouseY, 3)) return true;
         } else if (isStunSlam()) {
             if (startSliderDrag(mouseX, mouseY, 0, SLIDER_STUN_SLAM_SWAP_DELAY)) return true;
-            if (handleBindRowClick(mouseX, mouseY, 2)) return true;
+            if (handleBindRowClick(mouseX, mouseY, 1)) return true;
+        } else if (isAutoJumpReset()) {
+            if (startSliderDrag(mouseX, mouseY, 0, SLIDER_AUTO_JUMP_RESET_MISS_CHANCE)) return true;
+            if (handleBindRowClick(mouseX, mouseY, 1)) return true;
         }
 
         return super.mouseClicked(click, doubled);
@@ -326,42 +358,46 @@ public class ModuleConfigScreen extends Screen {
             updateSliderFromMouse(click.x(), ApexConfig.AIM_ASSIST_MIN_SPEED, ApexConfig.AIM_ASSIST_MAX_SPEED, SLIDER_AIM_SPEED);
             return true;
         }
-
         if (draggingSlider == SLIDER_AIM_RANGE) {
             updateSliderFromMouse(click.x(), ApexConfig.AIM_ASSIST_MIN_RANGE, ApexConfig.AIM_ASSIST_MAX_RANGE, SLIDER_AIM_RANGE);
             return true;
         }
-
-        if (draggingSlider == SLIDER_SHIELD_DELAY) {
-            updateSliderFromMouse(click.x(), ApexConfig.SHIELD_STUN_MIN_DELAY_MS, ApexConfig.SHIELD_STUN_MAX_DELAY_MS, SLIDER_SHIELD_DELAY);
+        if (draggingSlider == SLIDER_AIM_SMOOTHING) {
+            updateSliderFromMouse(click.x(), ApexConfig.AIM_ASSIST_MIN_SMOOTHING, ApexConfig.AIM_ASSIST_MAX_SMOOTHING, SLIDER_AIM_SMOOTHING);
             return true;
         }
-
+        if (draggingSlider == SLIDER_SHIELD_DOUBLE_CLICK_DELAY) {
+            updateSliderFromMouse(click.x(), 10.0, 100.0, SLIDER_SHIELD_DOUBLE_CLICK_DELAY);
+            return true;
+        }
         if (draggingSlider == SLIDER_AUTO_DRAIN_RANGE) {
             updateSliderFromMouse(click.x(), ApexConfig.AUTO_DRAIN_MIN_RANGE, ApexConfig.AUTO_DRAIN_MAX_RANGE, SLIDER_AUTO_DRAIN_RANGE);
             return true;
         }
-
+        if (draggingSlider == SLIDER_AUTO_DRAIN_ROTATION_SPEED) {
+            updateSliderFromMouse(click.x(), 1.0, 10.0, SLIDER_AUTO_DRAIN_ROTATION_SPEED);
+            return true;
+        }
         if (draggingSlider == SLIDER_TRIGGER_RANDOM_DELAY) {
             updateSliderFromMouse(click.x(), ApexConfig.TRIGGER_BOT_MIN_RANDOM_DELAY_MS, ApexConfig.TRIGGER_BOT_MAX_RANDOM_DELAY_MS, SLIDER_TRIGGER_RANDOM_DELAY);
             return true;
         }
-
         if (draggingSlider == SLIDER_PRESSURE_WEB_DELAY) {
             updateSliderFromMouse(click.x(), ApexConfig.PRESSURE_WEB_MIN_DELAY_TICKS, ApexConfig.PRESSURE_WEB_MAX_DELAY_TICKS, SLIDER_PRESSURE_WEB_DELAY);
             return true;
         }
-
         if (draggingSlider == SLIDER_PRESSURE_WEB_SWAP_SPEED) {
             updateSliderFromMouse(click.x(), ApexConfig.PRESSURE_WEB_MIN_SWAP_SPEED_TICKS, ApexConfig.PRESSURE_WEB_MAX_SWAP_SPEED_TICKS, SLIDER_PRESSURE_WEB_SWAP_SPEED);
             return true;
         }
-
         if (draggingSlider == SLIDER_STUN_SLAM_SWAP_DELAY) {
-            updateSliderFromMouse(click.x(), ApexConfig.STUN_SLAM_MIN_SWAP_DELAY_TICKS, ApexConfig.STUN_SLAM_MAX_SWAP_DELAY_TICKS, SLIDER_STUN_SLAM_SWAP_DELAY);
+            updateSliderFromMouse(click.x(), ApexConfig.STUN_SLAM_MIN_SWAP_DELAY_MS, ApexConfig.STUN_SLAM_MAX_SWAP_DELAY_MS, SLIDER_STUN_SLAM_SWAP_DELAY);
             return true;
         }
-
+        if (draggingSlider == SLIDER_AUTO_JUMP_RESET_MISS_CHANCE) {
+            updateSliderFromMouse(click.x(), 0.0, 100.0, SLIDER_AUTO_JUMP_RESET_MISS_CHANCE);
+            return true;
+        }
         return super.mouseDragged(click, offsetX, offsetY);
     }
 
@@ -383,7 +419,6 @@ public class ModuleConfigScreen extends Screen {
 
             KeyBindManager.updateBind(module);
             ConfigManager.save();
-
             waitingForBind = false;
             return true;
         }
@@ -391,14 +426,16 @@ public class ModuleConfigScreen extends Screen {
         return super.keyPressed(input);
     }
 
+    // ===== CLICK HANDLERS =====
+
     private boolean startSliderDrag(double mouseX, double mouseY, int rowIndex, int sliderType) {
         int panelX = getPanelX();
         int panelY = getPanelY();
 
-        int x = panelX + 18;
-        int y = panelY + 56 + rowIndex * 34;
-        int w = PANEL_WIDTH - 36;
-        int h = 28;
+        int x = panelX + 16;
+        int y = panelY + 40 + rowIndex * 28;
+        int w = PANEL_WIDTH - 32;
+        int h = 24;
 
         if (!isInside(mouseX, mouseY, x, y, w, h)) {
             return false;
@@ -410,10 +447,14 @@ public class ModuleConfigScreen extends Screen {
             updateSliderFromMouse(mouseX, ApexConfig.AIM_ASSIST_MIN_SPEED, ApexConfig.AIM_ASSIST_MAX_SPEED, sliderType);
         } else if (sliderType == SLIDER_AIM_RANGE) {
             updateSliderFromMouse(mouseX, ApexConfig.AIM_ASSIST_MIN_RANGE, ApexConfig.AIM_ASSIST_MAX_RANGE, sliderType);
-        } else if (sliderType == SLIDER_SHIELD_DELAY) {
-            updateSliderFromMouse(mouseX, ApexConfig.SHIELD_STUN_MIN_DELAY_MS, ApexConfig.SHIELD_STUN_MAX_DELAY_MS, sliderType);
+        } else if (sliderType == SLIDER_AIM_SMOOTHING) {
+            updateSliderFromMouse(mouseX, ApexConfig.AIM_ASSIST_MIN_SMOOTHING, ApexConfig.AIM_ASSIST_MAX_SMOOTHING, sliderType);
+        } else if (sliderType == SLIDER_SHIELD_DOUBLE_CLICK_DELAY) {
+            updateSliderFromMouse(mouseX, 10.0, 100.0, sliderType);
         } else if (sliderType == SLIDER_AUTO_DRAIN_RANGE) {
             updateSliderFromMouse(mouseX, ApexConfig.AUTO_DRAIN_MIN_RANGE, ApexConfig.AUTO_DRAIN_MAX_RANGE, sliderType);
+        } else if (sliderType == SLIDER_AUTO_DRAIN_ROTATION_SPEED) {
+            updateSliderFromMouse(mouseX, 1.0, 10.0, sliderType);
         } else if (sliderType == SLIDER_TRIGGER_RANDOM_DELAY) {
             updateSliderFromMouse(mouseX, ApexConfig.TRIGGER_BOT_MIN_RANDOM_DELAY_MS, ApexConfig.TRIGGER_BOT_MAX_RANDOM_DELAY_MS, sliderType);
         } else if (sliderType == SLIDER_PRESSURE_WEB_DELAY) {
@@ -421,7 +462,9 @@ public class ModuleConfigScreen extends Screen {
         } else if (sliderType == SLIDER_PRESSURE_WEB_SWAP_SPEED) {
             updateSliderFromMouse(mouseX, ApexConfig.PRESSURE_WEB_MIN_SWAP_SPEED_TICKS, ApexConfig.PRESSURE_WEB_MAX_SWAP_SPEED_TICKS, sliderType);
         } else if (sliderType == SLIDER_STUN_SLAM_SWAP_DELAY) {
-            updateSliderFromMouse(mouseX, ApexConfig.STUN_SLAM_MIN_SWAP_DELAY_TICKS, ApexConfig.STUN_SLAM_MAX_SWAP_DELAY_TICKS, sliderType);
+            updateSliderFromMouse(mouseX, ApexConfig.STUN_SLAM_MIN_SWAP_DELAY_MS, ApexConfig.STUN_SLAM_MAX_SWAP_DELAY_MS, sliderType);
+        } else if (sliderType == SLIDER_AUTO_JUMP_RESET_MISS_CHANCE) {
+            updateSliderFromMouse(mouseX, 0.0, 100.0, sliderType);
         }
 
         return true;
@@ -430,10 +473,10 @@ public class ModuleConfigScreen extends Screen {
     private void updateSliderFromMouse(double mouseX, double min, double max, int sliderType) {
         int panelX = getPanelX();
 
-        int x = panelX + 18;
-        int w = PANEL_WIDTH - 36;
-        int trackX = x + 12;
-        int trackW = w - 24;
+        int x = panelX + 16;
+        int w = PANEL_WIDTH - 32;
+        int trackX = x + 8;
+        int trackW = w - 16;
 
         double normalized = (mouseX - trackX) / (double) trackW;
         if (normalized < 0.0) normalized = 0.0;
@@ -446,10 +489,14 @@ public class ModuleConfigScreen extends Screen {
             ApexConfig.aimAssistSpeed = ApexConfig.clampAimAssistSpeed(newValue);
         } else if (sliderType == SLIDER_AIM_RANGE) {
             ApexConfig.aimAssistRange = ApexConfig.clampAimAssistRange(newValue);
-        } else if (sliderType == SLIDER_SHIELD_DELAY) {
-            ApexConfig.shieldStunDelayMs = ApexConfig.clampShieldStunDelayMs(newValue);
+        } else if (sliderType == SLIDER_AIM_SMOOTHING) {
+            ApexConfig.aimAssistSmoothing = ApexConfig.clampAimAssistSmoothing(newValue);
+        } else if (sliderType == SLIDER_SHIELD_DOUBLE_CLICK_DELAY) {
+            ApexConfig.shieldStunDoubleClickDelayMs = Math.max(10.0, Math.min(100.0, newValue));
         } else if (sliderType == SLIDER_AUTO_DRAIN_RANGE) {
             ApexConfig.autoDrainRange = ApexConfig.clampAutoDrainRange(newValue);
+        } else if (sliderType == SLIDER_AUTO_DRAIN_ROTATION_SPEED) {
+            ApexConfig.autoDrainRotationSpeed = Math.max(1.0, Math.min(10.0, newValue));
         } else if (sliderType == SLIDER_TRIGGER_RANDOM_DELAY) {
             ApexConfig.triggerBotRandomDelayMs = ApexConfig.clampTriggerBotRandomDelayMs(newValue);
         } else if (sliderType == SLIDER_PRESSURE_WEB_DELAY) {
@@ -457,106 +504,57 @@ public class ModuleConfigScreen extends Screen {
         } else if (sliderType == SLIDER_PRESSURE_WEB_SWAP_SPEED) {
             ApexConfig.pressureWebSwapSpeedTicks = ApexConfig.clampPressureWebSwapSpeedTicks(newValue);
         } else if (sliderType == SLIDER_STUN_SLAM_SWAP_DELAY) {
-            ApexConfig.stunSlamSwapDelayTicks = ApexConfig.clampStunSlamSwapDelayTicks(newValue);
+            ApexConfig.stunSlamSwapDelayMs = ApexConfig.clampStunSlamSwapDelayMs(newValue);
+        } else if (sliderType == SLIDER_AUTO_JUMP_RESET_MISS_CHANCE) {
+            ApexConfig.autoJumpResetMissChance = Math.max(0.0, Math.min(100.0, newValue));
         }
 
         ConfigManager.save();
     }
 
     private boolean handleAimToggleClick(double mouseX, double mouseY, int index, boolean throughWallsToggle) {
-        int panelX = getPanelX();
-        int panelY = getPanelY();
-
-        int x = panelX + 18;
-        int y = panelY + 56 + index * 34;
-        int w = PANEL_WIDTH - 36;
-        int h = 28;
-
-        if (!isInside(mouseX, mouseY, x, y, w, h)) {
+        if (!isInside(mouseX, mouseY, getPanelX() + 16, getPanelY() + 40 + index * 28, PANEL_WIDTH - 32, 24)) {
             return false;
         }
-
         draggingSlider = SLIDER_NONE;
-
         if (throughWallsToggle) {
             ApexConfig.aimAssistThroughWalls = !ApexConfig.aimAssistThroughWalls;
         } else {
             ApexConfig.aimAssistVertical = !ApexConfig.aimAssistVertical;
         }
-
         ConfigManager.save();
         return true;
     }
 
     private boolean handleAutoDrainToggleClick(double mouseX, double mouseY, int index, int mode) {
-        int panelX = getPanelX();
-        int panelY = getPanelY();
-
-        int x = panelX + 18;
-        int y = panelY + 56 + index * 34;
-        int w = PANEL_WIDTH - 36;
-        int h = 28;
-
-        if (!isInside(mouseX, mouseY, x, y, w, h)) {
+        if (!isInside(mouseX, mouseY, getPanelX() + 16, getPanelY() + 40 + index * 28, PANEL_WIDTH - 32, 24)) {
             return false;
         }
-
         draggingSlider = SLIDER_NONE;
-
-        if (mode == 0) {
-            ApexConfig.autoDrainWeb = !ApexConfig.autoDrainWeb;
-        } else if (mode == 1) {
-            ApexConfig.autoDrainBlock = !ApexConfig.autoDrainBlock;
-        } else if (mode == 2) {
-            ApexConfig.autoDrainBucket = !ApexConfig.autoDrainBucket;
-        }
-
+        if (mode == 0) ApexConfig.autoDrainWeb = !ApexConfig.autoDrainWeb;
+        else if (mode == 1) ApexConfig.autoDrainBlock = !ApexConfig.autoDrainBlock;
+        else if (mode == 2) ApexConfig.autoDrainBucket = !ApexConfig.autoDrainBucket;
         ConfigManager.save();
         return true;
     }
 
     private boolean handleTriggerToggleClick(double mouseX, double mouseY, int index, int mode) {
-        int panelX = getPanelX();
-        int panelY = getPanelY();
-
-        int x = panelX + 18;
-        int y = panelY + 56 + index * 34;
-        int w = PANEL_WIDTH - 36;
-        int h = 28;
-
-        if (!isInside(mouseX, mouseY, x, y, w, h)) {
+        if (!isInside(mouseX, mouseY, getPanelX() + 16, getPanelY() + 40 + index * 28, PANEL_WIDTH - 32, 24)) {
             return false;
         }
-
         draggingSlider = SLIDER_NONE;
-
-        if (mode == 0) {
-            ApexConfig.triggerBotPlayersOnly = !ApexConfig.triggerBotPlayersOnly;
-        } else if (mode == 1) {
-            ApexConfig.triggerBotWeaponOnly = !ApexConfig.triggerBotWeaponOnly;
-        } else if (mode == 2) {
-            ApexConfig.triggerBotRequireVisible = !ApexConfig.triggerBotRequireVisible;
-        } else if (mode == 3) {
-            ApexConfig.triggerBotRequireCrosshair = !ApexConfig.triggerBotRequireCrosshair;
-        }
-
+        if (mode == 0) ApexConfig.triggerBotPlayersOnly = !ApexConfig.triggerBotPlayersOnly;
+        else if (mode == 1) ApexConfig.triggerBotWeaponOnly = !ApexConfig.triggerBotWeaponOnly;
+        else if (mode == 2) ApexConfig.triggerBotRequireVisible = !ApexConfig.triggerBotRequireVisible;
+        else if (mode == 3) ApexConfig.triggerBotRequireCrosshair = !ApexConfig.triggerBotRequireCrosshair;
         ConfigManager.save();
         return true;
     }
 
     private boolean handlePressureWebToggleClick(double mouseX, double mouseY, int index) {
-        int panelX = getPanelX();
-        int panelY = getPanelY();
-
-        int x = panelX + 18;
-        int y = panelY + 56 + index * 34;
-        int w = PANEL_WIDTH - 36;
-        int h = 28;
-
-        if (!isInside(mouseX, mouseY, x, y, w, h)) {
+        if (!isInside(mouseX, mouseY, getPanelX() + 16, getPanelY() + 40 + index * 28, PANEL_WIDTH - 32, 24)) {
             return false;
         }
-
         draggingSlider = SLIDER_NONE;
         ApexConfig.pressureWebEnabled = !ApexConfig.pressureWebEnabled;
         ConfigManager.save();
@@ -564,22 +562,15 @@ public class ModuleConfigScreen extends Screen {
     }
 
     private boolean handleBindRowClick(double mouseX, double mouseY, int index) {
-        int panelX = getPanelX();
-        int panelY = getPanelY();
-
-        int x = panelX + 18;
-        int y = panelY + 56 + index * 34;
-        int w = PANEL_WIDTH - 36;
-        int h = 28;
-
-        if (!isInside(mouseX, mouseY, x, y, w, h)) {
+        if (!isInside(mouseX, mouseY, getPanelX() + 16, getPanelY() + 40 + index * 28, PANEL_WIDTH - 32, 24)) {
             return false;
         }
-
         draggingSlider = SLIDER_NONE;
         waitingForBind = true;
         return true;
     }
+
+    // ===== MODULE TYPE CHECKS =====
 
     private boolean isAimAssist() {
         return module != null && module.getName().equalsIgnoreCase("Aim Assist");
@@ -605,10 +596,16 @@ public class ModuleConfigScreen extends Screen {
         return module != null && module.getName().equalsIgnoreCase("Stun Slam");
     }
 
+    private boolean isAutoJumpReset() {
+        return module != null && module.getName().equalsIgnoreCase("Auto Jump Reset");
+    }
+
     @Override
     public boolean shouldPause() {
         return false;
     }
+
+    // ===== HELPERS =====
 
     private int getPanelX() {
         return (this.width - PANEL_WIDTH) / 2;
@@ -622,33 +619,26 @@ public class ModuleConfigScreen extends Screen {
         return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
     }
 
+    // ===== ROUNDED RECTANGLE DRAWING =====
+
     private void drawRoundedRect(DrawContext context, int x, int y, int width, int height, int radius, int color) {
-        // Draw center
-        context.fill(x + radius, y, x + width - radius, y + height, color);
+        int r = Math.min(radius, Math.min(width, height) / 2);
 
-        // Draw top and bottom strips
-        context.fill(x, y + radius, x + width, y + height - radius, color);
+        // Main fill
+        context.fill(x + r, y, x + width - r, y + height, color);
+        context.fill(x, y + r, x + width, y + height - r, color);
 
-        // Draw corners
-        for (int i = 0; i < radius; i++) {
-            for (int j = 0; j < radius; j++) {
-                // Top-left
-                if (i * i + j * j <= radius * radius) {
-                    context.fill(x + i, y + j, x + i + 1, y + j + 1, color);
-                }
-                // Top-right
-                if (i * i + j * j <= radius * radius) {
-                    context.fill(x + width - radius + i, y + j, x + width - radius + i + 1, y + j + 1, color);
-                }
-                // Bottom-left
-                if (i * i + j * j <= radius * radius) {
-                    context.fill(x + i, y + height - radius + j, x + i + 1, y + height - radius + j + 1, color);
-                }
-                // Bottom-right
-                if (i * i + j * j <= radius * radius) {
-                    context.fill(x + width - radius + i, y + height - radius + j, x + width - radius + i + 1, y + height - radius + j + 1, color);
-                }
-            }
+        // Corner fills - draw arc
+        for (int i = 0; i < r; i++) {
+            int d = (int) Math.sqrt(r * r - i * i);
+            // Top-left corner
+            context.fill(x + r - d, y + i, x + r, y + i + 1, color);
+            // Top-right corner
+            context.fill(x + width - r, y + i, x + width - r + d, y + i + 1, color);
+            // Bottom-left corner
+            context.fill(x + r - d, y + height - 1 - i, x + r, y + height - i, color);
+            // Bottom-right corner
+            context.fill(x + width - r, y + height - 1 - i, x + width - r + d, y + height - i, color);
         }
     }
 }

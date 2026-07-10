@@ -4,7 +4,7 @@ public class ApexConfig {
     public static boolean hudOverlay = true;
     public static boolean infoDisplay = false;
 
-    public static double aimAssistSpeed = 35.0;
+    public static double aimAssistSpeed = 85.0;
     public static double aimAssistRange = 4.0;
 
     /**
@@ -38,6 +38,12 @@ public class ApexConfig {
      * Slider range should be 2.0 to 6.0 blocks.
      */
     public static double autoDrainRange = 4.0;
+
+    /**
+     * Speed of camera rotation to water source for Auto Drain.
+     * Slider range should be 1.0 to 10.0 degrees per tick.
+     */
+    public static double autoDrainRotationSpeed = 5.0;
 
     /**
      * Triggerbot random extra delay after the held weapon is fully cooled down.
@@ -85,10 +91,31 @@ public class ApexConfig {
     public static double pressureWebSwapSpeedTicks = 5.0;
 
     /**
+     * ESP enabled.
+     */
+    public static boolean espEnabled = false;
+
+    /**
+     * ESP through walls (wallhack).
+     */
+    public static boolean espThroughWalls = true;
+
+    /**
+     * ESP range (max distance to draw boxes).
+     */
+    public static double espRange = 64.0;
+
+    /**
      * Delay in ticks before Stun Slam swaps to mace after shield break.
      * Slider range should be 1 to 10 ticks.
      */
     public static double stunSlamSwapDelayTicks = 5.0;
+
+    /**
+     * Delay in milliseconds between double-click attacks for Shield Stun.
+     * Slider range should be 10 to 100 ms.
+     */
+    public static double shieldStunDoubleClickDelayMs = 50.0;
 
     /**
      * Speed of Stun Slam - how fast it attacks with mace after swapping.
@@ -97,16 +124,40 @@ public class ApexConfig {
     public static double stunSlamAttackSpeedTicks = 1.0;
 
     /**
+     * Delay in milliseconds between shield break and mace attack for Stun Slam.
+     * Slider range should be 10 to 200 ms.
+     */
+    public static double stunSlamSwapDelayMs = 50.0;
+
+    /**
      * Minimum horizontal distance from enemy for Stun Slam to activate.
      * Slider range should be 1.0 to 3.0 blocks.
      */
     public static double stunSlamHorizontalDistance = 2.0;
 
     /**
-     * Minimum fall distance for Stun Slam to activate.
-     * Slider range should be 1.0 to 3.0 blocks.
+     * Auto Jump Reset enabled.
      */
-    public static double stunSlamFallDistance = 1.5;
+    public static boolean autoJumpResetEnabled = false;
+
+    /**
+     * Knockback threshold for Auto Jump Reset detection.
+     * Slider range should be 0.05 to 0.3.
+     */
+    public static double autoJumpResetThreshold = 0.1;
+
+    /**
+     * Miss chance for Auto Jump Reset (0-100).
+     * Percentage chance to intentionally not jump when knockback is detected.
+     * Slider range should be 0 to 100.
+     */
+    public static double autoJumpResetMissChance = 0.0;
+
+    public static final double AUTO_JUMP_RESET_MIN_THRESHOLD = 0.05;
+    public static final double AUTO_JUMP_RESET_MAX_THRESHOLD = 0.3;
+
+    public static final double AUTO_JUMP_RESET_MIN_MISS_CHANCE = 0.0;
+    public static final double AUTO_JUMP_RESET_MAX_MISS_CHANCE = 100.0;
 
     public static final double AIM_ASSIST_MIN_SPEED = 1.0;
     public static final double AIM_ASSIST_MAX_SPEED = 100.0;
@@ -132,6 +183,9 @@ public class ApexConfig {
 
     public static final double PRESSURE_WEB_MIN_SWAP_SPEED_TICKS = 1.0;
     public static final double PRESSURE_WEB_MAX_SWAP_SPEED_TICKS = 10.0;
+
+    public static final double STUN_SLAM_MIN_SWAP_DELAY_MS = 10.0;
+    public static final double STUN_SLAM_MAX_SWAP_DELAY_MS = 200.0;
 
     public static final double STUN_SLAM_MIN_SWAP_DELAY_TICKS = 1.0;
     public static final double STUN_SLAM_MAX_SWAP_DELAY_TICKS = 10.0;
@@ -174,6 +228,10 @@ public class ApexConfig {
 
     public static double clampPressureWebSwapSpeedTicks(double value) {
         return clamp(value, PRESSURE_WEB_MIN_SWAP_SPEED_TICKS, PRESSURE_WEB_MAX_SWAP_SPEED_TICKS);
+    }
+
+    public static double clampStunSlamSwapDelayMs(double value) {
+        return clamp(value, STUN_SLAM_MIN_SWAP_DELAY_MS, STUN_SLAM_MAX_SWAP_DELAY_MS);
     }
 
     public static double clampStunSlamSwapDelayTicks(double value) {

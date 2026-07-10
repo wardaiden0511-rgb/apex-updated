@@ -8,19 +8,22 @@ import net.minecraft.util.math.MathHelper;
 
 public class AimAssistModule extends Module {
     private static final double MAX_RANGE = 4.0;
+    private float smoothedYaw;
+    private float smoothedPitch;
+    private boolean firstTick = true;
 
     public AimAssistModule() {
-        super("Aim Assist");
+        super("Aim Assist", "Combat");
     }
 
     @Override
     protected void onEnable() {
-        // No setup needed.
+        firstTick = true;
     }
 
     @Override
     protected void onDisable() {
-        // No cleanup needed.
+        firstTick = true;
     }
 
     @Override
@@ -91,22 +94,35 @@ public class AimAssistModule extends Module {
         float currentPitch = player.getPitch();
 
         float strength = getAimStrength();
+        // Fixed high smoothing for ultra-smooth movement
+        float smoothing = 0.95f;
 
-        float newYaw = MathHelper.lerpAngleDegrees(strength, currentYaw, targetYaw);
-        float newPitch = currentPitch;
-
-        // Vertical Assist ON = aim up/down too.
-        // Vertical Assist OFF = horizontal-only aim assist.
-        if (ApexConfig.aimAssistVertical) {
-            newPitch = MathHelper.lerp(strength, currentPitch, targetPitch);
-            newPitch = MathHelper.clamp(newPitch, -90.0F, 90.0F);
+        // Initialize smoothed values on first tick
+        if (firstTick) {
+            smoothedYaw = currentYaw;
+            smoothedPitch = currentPitch;
+            firstTick = false;
         }
 
-        player.setYaw(newYaw);
-        player.setHeadYaw(newYaw);
+        // Apply strength-based interpolation to get target rotation
+        float targetYawWithStrength = MathHelper.lerpAngleDegrees(strength, currentYaw, targetYaw);
+        float targetPitchWithStrength = currentPitch;
 
         if (ApexConfig.aimAssistVertical) {
-            player.setPitch(newPitch);
+            targetPitchWithStrength = MathHelper.lerp(strength, currentPitch, targetPitch);
+            targetPitchWithStrength = MathHelper.clamp(targetPitchWithStrength, -90.0F, 90.0F);
+        }
+
+        // Apply exponential smoothing for smoother movement
+        smoothedYaw = MathHelper.lerpAngleDegrees(smoothing, smoothedYaw, targetYawWithStrength);
+        smoothedPitch = MathHelper.lerp(smoothing, smoothedPitch, targetPitchWithStrength);
+        smoothedPitch = MathHelper.clamp(smoothedPitch, -90.0F, 90.0F);
+
+        player.setYaw(smoothedYaw);
+        player.setHeadYaw(smoothedYaw);
+
+        if (ApexConfig.aimAssistVertical) {
+            player.setPitch(smoothedPitch);
         }
     }
 

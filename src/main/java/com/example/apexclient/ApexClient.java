@@ -4,6 +4,9 @@ import com.example.apexclient.config.ConfigManager;
 import com.example.apexclient.input.KeyBindManager;
 import com.example.apexclient.module.AimAssistModule;
 import com.example.apexclient.module.AutoDrainModule;
+import com.example.apexclient.module.AutoJumpResetModule;
+import com.example.apexclient.module.AutoLungeModule;
+import com.example.apexclient.module.HudOverlayModule;
 import com.example.apexclient.module.ModuleManager;
 import com.example.apexclient.module.PressureWebModule;
 import com.example.apexclient.module.ShieldStunModule;
@@ -36,8 +39,18 @@ public class ApexClient implements ClientModInitializer {
         ModuleManager.register(new TriggerBotModule());
         ModuleManager.register(new PressureWebModule());
         ModuleManager.register(new StunSlamModule());
+        ModuleManager.register(new AutoJumpResetModule());
+        ModuleManager.register(new AutoLungeModule());
+        ModuleManager.register(new HudOverlayModule());
 
         ConfigManager.load();
+        
+        // Sync HUD Overlay module state with config
+        com.example.apexclient.module.Module hudModule = ModuleManager.getByName("HUD Overlay");
+        if (hudModule != null) {
+            hudModule.setEnabled(ApexConfig.hudOverlay);
+        }
+        
         KeyBindManager.registerAll();
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

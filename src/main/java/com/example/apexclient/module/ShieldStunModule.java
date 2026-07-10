@@ -16,9 +16,10 @@ public class ShieldStunModule extends Module {
     private PlayerEntity queuedTarget = null;
     private long queuedAttackTimeMs = 0L;
     private boolean wasAttackPressed = false;
+    private int attackCount = 0;
 
     public ShieldStunModule() {
-        super("Shield Stun");
+        super("Shield Stun", "Combat");
     }
 
     @Override
@@ -26,6 +27,7 @@ public class ShieldStunModule extends Module {
         queuedTarget = null;
         queuedAttackTimeMs = 0L;
         wasAttackPressed = false;
+        attackCount = 0;
     }
 
     @Override
@@ -33,6 +35,7 @@ public class ShieldStunModule extends Module {
         queuedTarget = null;
         queuedAttackTimeMs = 0L;
         wasAttackPressed = false;
+        attackCount = 0;
     }
 
     @Override
@@ -68,17 +71,12 @@ public class ShieldStunModule extends Module {
             return;
         }
 
-        // Important:
-        // Only queue the follow-up hit if the target is actively blocking with a shield
-        // at the moment you axe-hit them.
-        if (!isBlockingWithShield(target)) {
-            return;
-        }
-
-        double delayMs = ApexConfig.clampShieldStunDelayMs(ApexConfig.shieldStunDelayMs);
-
+        // Queue the double-click attack regardless of shield status
+        // This ensures it works even if shield breaks on first hit
+        double delayMs = Math.max(10.0, Math.min(100.0, ApexConfig.shieldStunDoubleClickDelayMs));
         queuedTarget = target;
         queuedAttackTimeMs = System.currentTimeMillis() + Math.round(delayMs);
+        attackCount = 0;
     }
 
     private void runQueuedAttack(MinecraftClient client, ClientPlayerEntity player) {
@@ -91,19 +89,36 @@ public class ShieldStunModule extends Module {
         }
 
         PlayerEntity target = queuedTarget;
-        queuedTarget = null;
-        queuedAttackTimeMs = 0L;
+        attackCount++;
+
+        // Only do the second attack (double-click)
+        if (attackCount >= 2) {
+            queuedTarget = null;
+            queuedAttackTimeMs = 0L;
+            attackCount = 0;
+            return;
+        }
+
+        // Schedule the next attack
+        double delayMs = Math.max(10.0, Math.min(100.0, ApexConfig.shieldStunDoubleClickDelayMs));
+        queuedAttackTimeMs = System.currentTimeMillis() + Math.round(delayMs);
 
         if (!target.isAlive() || target.isSpectator()) {
+            queuedTarget = null;
+            attackCount = 0;
             return;
         }
 
         // Safety distance check. 36.0 = 6 blocks squared.
         if (player.squaredDistanceTo(target) > 36.0) {
+            queuedTarget = null;
+            attackCount = 0;
             return;
         }
 
         if (!isHoldingAxe(player)) {
+            queuedTarget = null;
+            attackCount = 0;
             return;
         }
 

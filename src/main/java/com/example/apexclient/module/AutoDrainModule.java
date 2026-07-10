@@ -30,8 +30,12 @@ public class AutoDrainModule extends Module {
     private BlockPos lastPreparedWaterPos = null;
     private int lastPreparedSlot = -1;
 
+    private float smoothedYaw;
+    private float smoothedPitch;
+    private boolean firstTick = true;
+
     public AutoDrainModule() {
-        super("Auto Drain");
+        super("Auto Drain", "Utility");
     }
 
     @Override
@@ -39,6 +43,7 @@ public class AutoDrainModule extends Module {
         lastPrepareMs = 0L;
         lastPreparedWaterPos = null;
         lastPreparedSlot = -1;
+        firstTick = true;
     }
 
     @Override
@@ -46,6 +51,7 @@ public class AutoDrainModule extends Module {
         lastPrepareMs = 0L;
         lastPreparedWaterPos = null;
         lastPreparedSlot = -1;
+        firstTick = true;
     }
 
     @Override
@@ -265,12 +271,33 @@ public class AutoDrainModule extends Module {
 
         double horizontal = Math.sqrt(dx * dx + dz * dz);
 
-        float yaw = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90.0F;
-        float pitch = (float) -Math.toDegrees(Math.atan2(dy, horizontal));
+        float targetYaw = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90.0F;
+        float targetPitch = (float) -Math.toDegrees(Math.atan2(dy, horizontal));
 
-        player.setYaw(yaw);
-        player.setPitch(MathHelper.clamp(pitch, -90.0F, 90.0F));
-        player.setHeadYaw(yaw);
+        float currentYaw = player.getYaw();
+        float currentPitch = player.getPitch();
+
+        // Get rotation speed from config (degrees per tick)
+        float rotationSpeed = (float) ApexConfig.autoDrainRotationSpeed;
+        // Convert to smoothing factor (0.0 = instant, higher = smoother)
+        float smoothing = 1.0f - (rotationSpeed / 10.0f);
+        smoothing = MathHelper.clamp(smoothing, 0.0f, 0.95f);
+
+        // Initialize smoothed values on first tick
+        if (firstTick) {
+            smoothedYaw = currentYaw;
+            smoothedPitch = currentPitch;
+            firstTick = false;
+        }
+
+        // Apply exponential smoothing for smooth rotation
+        smoothedYaw = MathHelper.lerpAngleDegrees(smoothing, smoothedYaw, targetYaw);
+        smoothedPitch = MathHelper.lerp(smoothing, smoothedPitch, targetPitch);
+        smoothedPitch = MathHelper.clamp(smoothedPitch, -90.0F, 90.0F);
+
+        player.setYaw(smoothedYaw);
+        player.setPitch(smoothedPitch);
+        player.setHeadYaw(smoothedYaw);
     }
 
     private int findEmptyBucketSlot(ClientPlayerEntity player) {

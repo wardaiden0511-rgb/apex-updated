@@ -6,6 +6,7 @@ import org.lwjgl.glfw.GLFW;
 
 public abstract class Module {
     protected final String name;
+    protected final String category;
     protected boolean enabled = false;
 
     /**
@@ -16,15 +17,32 @@ public abstract class Module {
 
     public Module(String name) {
         this.name = name;
+        this.category = "Combat";
+    }
+
+    public Module(String name, String category) {
+        this.name = name;
+        this.category = category;
     }
 
     public Module(String name, int defaultBindKey) {
         this.name = name;
+        this.category = "Combat";
+        this.bindKey = defaultBindKey;
+    }
+
+    public Module(String name, String category, int defaultBindKey) {
+        this.name = name;
+        this.category = category;
         this.bindKey = defaultBindKey;
     }
 
     public String getName() {
         return name;
+    }
+
+    public String getCategory() {
+        return category;
     }
 
     public boolean isEnabled() {
