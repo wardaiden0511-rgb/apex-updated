@@ -153,6 +153,14 @@ public class ApexConfig {
      */
     public static double autoJumpResetMissChance = 0.0;
 
+    /**
+     * Delay in milliseconds before Auto Lunge swaps to spear and attacks.
+     * After the user left-clicks with a trigger item (empty hand, steak, pearl, wind charge),
+     * the mod waits this many ms, then swaps to spear and left-clicks.
+     * Slider range should be 1 ms to 100 ms.
+     */
+    public static double autoLungeDelayMs = 50.0;
+
     public static final double AUTO_JUMP_RESET_MIN_THRESHOLD = 0.05;
     public static final double AUTO_JUMP_RESET_MAX_THRESHOLD = 0.3;
 
@@ -198,6 +206,9 @@ public class ApexConfig {
 
     public static final double STUN_SLAM_MIN_FALL_DISTANCE = 1.0;
     public static final double STUN_SLAM_MAX_FALL_DISTANCE = 3.0;
+
+    public static final double AUTO_LUNGE_MIN_DELAY_MS = 1.0;
+    public static final double AUTO_LUNGE_MAX_DELAY_MS = 100.0;
 
     private ApexConfig() {
     }
@@ -248,6 +259,10 @@ public class ApexConfig {
 
     public static double clampStunSlamFallDistance(double value) {
         return clamp(value, STUN_SLAM_MIN_FALL_DISTANCE, STUN_SLAM_MAX_FALL_DISTANCE);
+    }
+
+    public static double clampAutoLungeDelayMs(double value) {
+        return clamp(value, AUTO_LUNGE_MIN_DELAY_MS, AUTO_LUNGE_MAX_DELAY_MS);
     }
 
     private static double clamp(double value, double min, double max) {
