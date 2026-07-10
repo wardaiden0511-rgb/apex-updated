@@ -65,6 +65,9 @@ public class ConfigManager {
         general.addProperty("triggerBotRequireVisible", ApexConfig.triggerBotRequireVisible);
         general.addProperty("triggerBotRequireCrosshair", ApexConfig.triggerBotRequireCrosshair);
 
+        // Auto Lunge
+        general.addProperty("autoLungeDelayMs", ApexConfig.clampAutoLungeDelayMs(ApexConfig.autoLungeDelayMs));
+
         root.add("general", general);
 
         JsonArray modules = new JsonArray();
@@ -192,6 +195,11 @@ public class ConfigManager {
             if (general.has("triggerBotRequireCrosshair")) {
                 ApexConfig.triggerBotRequireCrosshair = general.get("triggerBotRequireCrosshair").getAsBoolean();
             }
+
+            // Auto Lunge
+            if (general.has("autoLungeDelayMs")) {
+                ApexConfig.autoLungeDelayMs = general.get("autoLungeDelayMs").getAsDouble();
+            }
         }
     }
 
@@ -287,6 +295,11 @@ public class ConfigManager {
                 if (settings.has("triggerBotRequireCrosshair")) {
                     ApexConfig.triggerBotRequireCrosshair = settings.get("triggerBotRequireCrosshair").getAsBoolean();
                 }
+
+                // Auto Lunge migration
+                if (settings.has("autoLungeDelayMs")) {
+                    ApexConfig.autoLungeDelayMs = settings.get("autoLungeDelayMs").getAsDouble();
+                }
             }
         }
     }
@@ -299,5 +312,6 @@ public class ConfigManager {
         ApexConfig.stunSlamSwapDelayMs = ApexConfig.clampStunSlamSwapDelayMs(ApexConfig.stunSlamSwapDelayMs);
         ApexConfig.autoDrainRange = ApexConfig.clampAutoDrainRange(ApexConfig.autoDrainRange);
         ApexConfig.triggerBotRandomDelayMs = ApexConfig.clampTriggerBotRandomDelayMs(ApexConfig.triggerBotRandomDelayMs);
+        ApexConfig.autoLungeDelayMs = ApexConfig.clampAutoLungeDelayMs(ApexConfig.autoLungeDelayMs);
     }
 }
