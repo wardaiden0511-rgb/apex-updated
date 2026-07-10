@@ -9,6 +9,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.AxeItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.item.SwordItem;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -28,6 +29,8 @@ public class TriggerBotModule extends Module {
     private long         nextAttackTimeMs    = 0;
     private boolean      wasCooledDownLastTick = false;
     private int          lastHeldItemHash    = -1;
+    private long         lastAttackTimeMs    = 0;
+    private static final long MIN_ATTACK_INTERVAL_MS = 95; // Minimum time between attacks (slightly under sword speed)
 
     public TriggerBotModule() {
         super("Triggerbot", "Combat");
@@ -48,6 +51,7 @@ public class TriggerBotModule extends Module {
         nextAttackTimeMs      = 0;
         wasCooledDownLastTick = false;
         lastHeldItemHash      = -1;
+        lastAttackTimeMs      = 0;
     }
 
     @Override
@@ -75,6 +79,12 @@ public class TriggerBotModule extends Module {
             return;
         }
 
+        // ── Minimum attack interval to prevent spam ────────────────────
+        long now = System.currentTimeMillis();
+        if (now - lastAttackTimeMs < MIN_ATTACK_INTERVAL_MS) {
+            return;
+        }
+
         // ── Cooldown gate: must be FULLY recharged (1.0) ──────────────
         float cooldown  = player.getAttackCooldownProgress(0.0F);
         boolean cooledDown = cooldown >= 1.0F;
@@ -84,11 +94,18 @@ public class TriggerBotModule extends Module {
             return;
         }
 
+        // ── Crit priority: if enabled, only attack when we can crit ────
+        if (ApexConfig.triggerBotCritPriority && !canCrit(player)) {
+            // Wait until we can crit - don't reset cooldown state,
+            // just return and check again next tick
+            return;
+        }
+
         // ── Rising edge: schedule the random delay once per recharge ──
         if (!wasCooledDownLastTick) {
             wasCooledDownLastTick = true;
             long delay = (long) getRandomDelayMs();
-            nextAttackTimeMs = System.currentTimeMillis() + delay;
+            nextAttackTimeMs = now + delay;
             return;
         }
 
@@ -103,6 +120,12 @@ public class TriggerBotModule extends Module {
             return;
         }
 
+        // ── Re-check crit priority after delay ─────────────────────────
+        if (ApexConfig.triggerBotCritPriority && !canCrit(player)) {
+            wasCooledDownLastTick = false;
+            return;
+        }
+
         // ── Find target, preferring crits > sprint hits > normal ───────
         LivingEntity target = getTarget(client, player);
         if (target == null) {
@@ -110,14 +133,41 @@ public class TriggerBotModule extends Module {
             return;
         }
 
+        // ── Final spam guard: ensure we haven't attacked too recently ──
+        if (now - lastAttackTimeMs < getWeaponCooldownMs(player)) {
+            wasCooledDownLastTick = false;
+            return;
+        }
+
         // ── Attack ─────────────────────────────────────────────────────
         sendAttackPacket(player, target);
         player.swingHand(Hand.MAIN_HAND);
         currentTarget = target;
+        lastAttackTimeMs = now;
 
         // Reset so we wait for the next full recharge before attacking again
         wasCooledDownLastTick = false;
         nextAttackTimeMs      = 0;
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // Weapon cooldown awareness
+    // ─────────────────────────────────────────────────────────────────
+
+    /**
+     * Returns the minimum cooldown time in ms for the held weapon.
+     * Swords: ~625ms, Axes: ~1000-1250ms, Mace: ~500ms, Trident: ~900ms
+     */
+    private long getWeaponCooldownMs(ClientPlayerEntity player) {
+        ItemStack stack = player.getMainHandStack();
+        if (stack.isEmpty()) return 250;
+
+        if (stack.getItem() instanceof SwordItem) return 625;
+        if (stack.getItem() instanceof AxeItem) return 1000;
+        if (stack.isOf(Items.MACE)) return 500;
+        if (stack.isOf(Items.TRIDENT)) return 900;
+
+        return 250;
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -236,12 +286,7 @@ public class TriggerBotModule extends Module {
         if (stack.isEmpty()) return false;
 
         return stack.getItem() instanceof AxeItem
-            || stack.isOf(Items.WOODEN_SWORD)
-            || stack.isOf(Items.STONE_SWORD)
-            || stack.isOf(Items.IRON_SWORD)
-            || stack.isOf(Items.GOLDEN_SWORD)
-            || stack.isOf(Items.DIAMOND_SWORD)
-            || stack.isOf(Items.NETHERITE_SWORD)
+            || stack.getItem() instanceof SwordItem
             || stack.isOf(Items.MACE)
             || stack.isOf(Items.TRIDENT);
     }
