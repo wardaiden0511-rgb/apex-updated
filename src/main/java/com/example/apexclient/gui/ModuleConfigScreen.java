@@ -46,6 +46,7 @@ public class ModuleConfigScreen extends Screen {
     private static final int SLIDER_STUN_SLAM_SWAP_DELAY = 8;
     private static final int SLIDER_AUTO_JUMP_RESET_MISS_CHANCE = 9;
     private static final int SLIDER_AUTO_LUNGE_DELAY = 10;
+    private static final int SLIDER_AUTO_LUNGE_SWAP_BACK_DELAY = 11;
 
     private final Module module;
 
@@ -82,7 +83,7 @@ public class ModuleConfigScreen extends Screen {
             drawBindRow(context, mouseX, mouseY, 4);
         } else if (isShieldStun()) {
             drawSlider(context, mouseX, mouseY, 0, "Double Click Delay", ApexConfig.shieldStunDoubleClickDelayMs,
-                    10.0, 100.0);
+                    ApexConfig.SHIELD_STUN_MIN_DELAY_MS, ApexConfig.SHIELD_STUN_MAX_DELAY_MS);
             drawBindRow(context, mouseX, mouseY, 1);
         } else if (isAutoDrain()) {
             drawToggle(context, mouseX, mouseY, 0, "Web", ApexConfig.autoDrainWeb);
@@ -100,7 +101,8 @@ public class ModuleConfigScreen extends Screen {
             drawToggle(context, mouseX, mouseY, 2, "Weapon", ApexConfig.triggerBotWeaponOnly);
             drawToggle(context, mouseX, mouseY, 3, "Visible", ApexConfig.triggerBotRequireVisible);
             drawToggle(context, mouseX, mouseY, 4, "Crosshair", ApexConfig.triggerBotRequireCrosshair);
-            drawBindRow(context, mouseX, mouseY, 5);
+            drawToggle(context, mouseX, mouseY, 5, "Crit Priority", ApexConfig.triggerBotCritPriority);
+            drawBindRow(context, mouseX, mouseY, 6);
         } else if (isPressureWeb()) {
             drawToggle(context, mouseX, mouseY, 0, "Enabled", ApexConfig.pressureWebEnabled);
             drawSlider(context, mouseX, mouseY, 1, "Delay", ApexConfig.pressureWebDelayTicks,
@@ -119,7 +121,9 @@ public class ModuleConfigScreen extends Screen {
         } else if (isAutoLunge()) {
             drawSlider(context, mouseX, mouseY, 0, "Swap Delay (ms)", ApexConfig.autoLungeDelayMs,
                     ApexConfig.AUTO_LUNGE_MIN_DELAY_MS, ApexConfig.AUTO_LUNGE_MAX_DELAY_MS);
-            drawBindRow(context, mouseX, mouseY, 1);
+            drawSlider(context, mouseX, mouseY, 1, "Swap Back Delay (ms)", ApexConfig.autoLungeSwapBackDelayMs,
+                    ApexConfig.AUTO_LUNGE_SWAP_BACK_MIN_DELAY_MS, ApexConfig.AUTO_LUNGE_SWAP_BACK_MAX_DELAY_MS);
+            drawBindRow(context, mouseX, mouseY, 2);
         } else {
             drawInfoRow(context, mouseX, mouseY, 0, "No settings");
         }
@@ -340,7 +344,8 @@ public class ModuleConfigScreen extends Screen {
             if (handleTriggerToggleClick(mouseX, mouseY, 2, 1)) return true;
             if (handleTriggerToggleClick(mouseX, mouseY, 3, 2)) return true;
             if (handleTriggerToggleClick(mouseX, mouseY, 4, 3)) return true;
-            if (handleBindRowClick(mouseX, mouseY, 5)) return true;
+            if (handleTriggerToggleClick(mouseX, mouseY, 5, 4)) return true;
+            if (handleBindRowClick(mouseX, mouseY, 6)) return true;
         } else if (isPressureWeb()) {
             if (handlePressureWebToggleClick(mouseX, mouseY, 0)) return true;
             if (startSliderDrag(mouseX, mouseY, 1, SLIDER_PRESSURE_WEB_DELAY)) return true;
@@ -354,7 +359,8 @@ public class ModuleConfigScreen extends Screen {
             if (handleBindRowClick(mouseX, mouseY, 1)) return true;
         } else if (isAutoLunge()) {
             if (startSliderDrag(mouseX, mouseY, 0, SLIDER_AUTO_LUNGE_DELAY)) return true;
-            if (handleBindRowClick(mouseX, mouseY, 1)) return true;
+            if (startSliderDrag(mouseX, mouseY, 1, SLIDER_AUTO_LUNGE_SWAP_BACK_DELAY)) return true;
+            if (handleBindRowClick(mouseX, mouseY, 2)) return true;
         }
 
         return super.mouseClicked(click, doubled);
@@ -371,7 +377,7 @@ public class ModuleConfigScreen extends Screen {
             return true;
         }
         if (draggingSlider == SLIDER_SHIELD_DOUBLE_CLICK_DELAY) {
-            updateSliderFromMouse(click.x(), 10.0, 100.0, SLIDER_SHIELD_DOUBLE_CLICK_DELAY);
+            updateSliderFromMouse(click.x(), ApexConfig.SHIELD_STUN_MIN_DELAY_MS, ApexConfig.SHIELD_STUN_MAX_DELAY_MS, SLIDER_SHIELD_DOUBLE_CLICK_DELAY);
             return true;
         }
         if (draggingSlider == SLIDER_AUTO_DRAIN_RANGE) {
@@ -404,6 +410,10 @@ public class ModuleConfigScreen extends Screen {
         }
         if (draggingSlider == SLIDER_AUTO_LUNGE_DELAY) {
             updateSliderFromMouse(click.x(), ApexConfig.AUTO_LUNGE_MIN_DELAY_MS, ApexConfig.AUTO_LUNGE_MAX_DELAY_MS, SLIDER_AUTO_LUNGE_DELAY);
+            return true;
+        }
+        if (draggingSlider == SLIDER_AUTO_LUNGE_SWAP_BACK_DELAY) {
+            updateSliderFromMouse(click.x(), ApexConfig.AUTO_LUNGE_SWAP_BACK_MIN_DELAY_MS, ApexConfig.AUTO_LUNGE_SWAP_BACK_MAX_DELAY_MS, SLIDER_AUTO_LUNGE_SWAP_BACK_DELAY);
             return true;
         }
         return super.mouseDragged(click, offsetX, offsetY);
@@ -456,7 +466,7 @@ public class ModuleConfigScreen extends Screen {
         } else if (sliderType == SLIDER_AIM_RANGE) {
             updateSliderFromMouse(mouseX, ApexConfig.AIM_ASSIST_MIN_RANGE, ApexConfig.AIM_ASSIST_MAX_RANGE, sliderType);
         } else if (sliderType == SLIDER_SHIELD_DOUBLE_CLICK_DELAY) {
-            updateSliderFromMouse(mouseX, 10.0, 100.0, sliderType);
+            updateSliderFromMouse(mouseX, ApexConfig.SHIELD_STUN_MIN_DELAY_MS, ApexConfig.SHIELD_STUN_MAX_DELAY_MS, sliderType);
         } else if (sliderType == SLIDER_AUTO_DRAIN_RANGE) {
             updateSliderFromMouse(mouseX, ApexConfig.AUTO_DRAIN_MIN_RANGE, ApexConfig.AUTO_DRAIN_MAX_RANGE, sliderType);
         } else if (sliderType == SLIDER_AUTO_DRAIN_ROTATION_SPEED) {
@@ -473,6 +483,8 @@ public class ModuleConfigScreen extends Screen {
             updateSliderFromMouse(mouseX, 0.0, 100.0, sliderType);
         } else if (sliderType == SLIDER_AUTO_LUNGE_DELAY) {
             updateSliderFromMouse(mouseX, ApexConfig.AUTO_LUNGE_MIN_DELAY_MS, ApexConfig.AUTO_LUNGE_MAX_DELAY_MS, sliderType);
+        } else if (sliderType == SLIDER_AUTO_LUNGE_SWAP_BACK_DELAY) {
+            updateSliderFromMouse(mouseX, ApexConfig.AUTO_LUNGE_SWAP_BACK_MIN_DELAY_MS, ApexConfig.AUTO_LUNGE_SWAP_BACK_MAX_DELAY_MS, sliderType);
         }
 
         return true;
@@ -498,7 +510,7 @@ public class ModuleConfigScreen extends Screen {
         } else if (sliderType == SLIDER_AIM_RANGE) {
             ApexConfig.aimAssistRange = ApexConfig.clampAimAssistRange(newValue);
         } else if (sliderType == SLIDER_SHIELD_DOUBLE_CLICK_DELAY) {
-            ApexConfig.shieldStunDoubleClickDelayMs = Math.max(10.0, Math.min(100.0, newValue));
+            ApexConfig.shieldStunDoubleClickDelayMs = ApexConfig.clampShieldStunDelayMs(newValue);
         } else if (sliderType == SLIDER_AUTO_DRAIN_RANGE) {
             ApexConfig.autoDrainRange = ApexConfig.clampAutoDrainRange(newValue);
         } else if (sliderType == SLIDER_AUTO_DRAIN_ROTATION_SPEED) {
@@ -515,6 +527,8 @@ public class ModuleConfigScreen extends Screen {
             ApexConfig.autoJumpResetMissChance = Math.max(0.0, Math.min(100.0, newValue));
         } else if (sliderType == SLIDER_AUTO_LUNGE_DELAY) {
             ApexConfig.autoLungeDelayMs = ApexConfig.clampAutoLungeDelayMs(newValue);
+        } else if (sliderType == SLIDER_AUTO_LUNGE_SWAP_BACK_DELAY) {
+            ApexConfig.autoLungeSwapBackDelayMs = ApexConfig.clampAutoLungeSwapBackDelayMs(newValue);
         }
 
         ConfigManager.save();
@@ -555,6 +569,7 @@ public class ModuleConfigScreen extends Screen {
         else if (mode == 1) ApexConfig.triggerBotWeaponOnly = !ApexConfig.triggerBotWeaponOnly;
         else if (mode == 2) ApexConfig.triggerBotRequireVisible = !ApexConfig.triggerBotRequireVisible;
         else if (mode == 3) ApexConfig.triggerBotRequireCrosshair = !ApexConfig.triggerBotRequireCrosshair;
+        else if (mode == 4) ApexConfig.triggerBotCritPriority = !ApexConfig.triggerBotCritPriority;
         ConfigManager.save();
         return true;
     }
