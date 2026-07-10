@@ -74,6 +74,12 @@ public class ApexConfig {
     public static boolean triggerBotRequireCrosshair = true;
 
     /**
+     * If true, Triggerbot will prioritize critical hits by waiting for the
+     * perfect moment to attack (falling, not sprinting, etc.).
+     */
+    public static boolean triggerBotCritPriority = true;
+
+    /**
      * Delay in ticks before Pressure Web places cobweb after pressure plate is placed.
      * Slider range should be 1 to 5 ticks.
      */
@@ -125,7 +131,7 @@ public class ApexConfig {
 
     /**
      * Delay in milliseconds between shield break and mace attack for Stun Slam.
-     * Slider range should be 10 to 200 ms.
+     * Slider range should be 1 to 200 ms.
      */
     public static double stunSlamSwapDelayMs = 50.0;
 
@@ -159,7 +165,14 @@ public class ApexConfig {
      * the mod waits this many ms, then swaps to spear and left-clicks.
      * Slider range should be 1 ms to 100 ms.
      */
-    public static double autoLungeDelayMs = 50.0;
+    public static double autoLungeDelayMs = 1.0;
+
+    /**
+     * Delay in milliseconds before Auto Lunge swaps back to the original item
+     * after performing the spear attack.
+     * Slider range should be 1 ms to 500 ms.
+     */
+    public static double autoLungeSwapBackDelayMs = 50.0;
 
     public static final double AUTO_JUMP_RESET_MIN_THRESHOLD = 0.05;
     public static final double AUTO_JUMP_RESET_MAX_THRESHOLD = 0.3;
@@ -192,7 +205,7 @@ public class ApexConfig {
     public static final double PRESSURE_WEB_MIN_SWAP_SPEED_TICKS = 1.0;
     public static final double PRESSURE_WEB_MAX_SWAP_SPEED_TICKS = 10.0;
 
-    public static final double STUN_SLAM_MIN_SWAP_DELAY_MS = 10.0;
+    public static final double STUN_SLAM_MIN_SWAP_DELAY_MS = 1.0;
     public static final double STUN_SLAM_MAX_SWAP_DELAY_MS = 200.0;
 
     public static final double STUN_SLAM_MIN_SWAP_DELAY_TICKS = 1.0;
@@ -210,6 +223,9 @@ public class ApexConfig {
     public static final double AUTO_LUNGE_MIN_DELAY_MS = 1.0;
     public static final double AUTO_LUNGE_MAX_DELAY_MS = 100.0;
 
+    public static final double AUTO_LUNGE_SWAP_BACK_MIN_DELAY_MS = 1.0;
+    public static final double AUTO_LUNGE_SWAP_BACK_MAX_DELAY_MS = 500.0;
+
     private ApexConfig() {
     }
 
@@ -218,7 +234,7 @@ public class ApexConfig {
     }
 
     public static double clampAimAssistRange(double value) {
-        return clamp(value, AIM_ASSIST_MIN_RANGE, AIM_ASSIST_MAX_RANGE);
+        return clamp(value, AIM_ASSIST_MIN_RANGE, AIM_ASSIST_MAX_SPEED);
     }
 
     public static double clampShieldStunDelayMs(double value) {
@@ -263,6 +279,10 @@ public class ApexConfig {
 
     public static double clampAutoLungeDelayMs(double value) {
         return clamp(value, AUTO_LUNGE_MIN_DELAY_MS, AUTO_LUNGE_MAX_DELAY_MS);
+    }
+
+    public static double clampAutoLungeSwapBackDelayMs(double value) {
+        return clamp(value, AUTO_LUNGE_SWAP_BACK_MIN_DELAY_MS, AUTO_LUNGE_SWAP_BACK_MAX_DELAY_MS);
     }
 
     private static double clamp(double value, double min, double max) {
